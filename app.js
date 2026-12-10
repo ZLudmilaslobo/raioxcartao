@@ -21,10 +21,15 @@ const q25 = (a) => { const s = [...a].sort((x, y) => x - y); if (!s.length) retu
 const sum = (a, f = (x) => x) => a.reduce((t, x) => t + (+f(x) || 0), 0);
 
 const CATS = ['Mercado', 'Restaurantes e bares', 'Delivery', 'Doces, cafés e sorvetes', 'Compras online', 'Moda e acessórios',
-  'Viagens', 'Transporte', 'Combustível e carro', 'Saúde e farmácia', 'Beleza e bem-estar', 'Pets', 'Casa e utilidades',
+  'Viagens', 'Transporte', 'Combustível e carro', 'Saúde e farmácia', 'Médicos e exames', 'Academia e esportes', 'Beleza e bem-estar', 'Pets', 'Casa e utilidades',
   'Lazer e eventos', 'Assinaturas e serviços digitais', 'Educação e cursos', 'Seguros', 'Investimentos e cripto', 'Tarifas e IOF', 'Outros'];
 const ESCOLHA = new Set(['Restaurantes e bares', 'Delivery', 'Doces, cafés e sorvetes', 'Compras online', 'Moda e acessórios', 'Lazer e eventos', 'Beleza e bem-estar', 'Casa e utilidades']);
 const GRANDE = 3000;
+const CAT_IC = {'Mercado': '🛒', 'Restaurantes e bares': '🍽️', 'Delivery': '🛵', 'Doces, cafés e sorvetes': '☕', 'Compras online': '📦', 'Moda e acessórios': '👗',
+  'Viagens': '✈️', 'Transporte': '🚕', 'Combustível e carro': '⛽', 'Saúde e farmácia': '💊', 'Médicos e exames': '🩺', 'Academia e esportes': '🏋️', 'Beleza e bem-estar': '💅',
+  'Pets': '🐾', 'Casa e utilidades': '🏠', 'Lazer e eventos': '🎟️', 'Assinaturas e serviços digitais': '📺', 'Educação e cursos': '🎓', 'Seguros': '🛡️',
+  'Investimentos e cripto': '📈', 'Tarifas e IOF': '🏦', 'Outros': '❔'};
+const CORES = ['#2f62d6', '#ff2fc8', '#18c25a', '#f2b632', '#7a4cf0', '#ff7a2f', '#14b8c4', '#e5484d', '#0b0b0f', '#9aa7bd'];
 
 // ---------- state ----------
 const S = {db: null, uid: null, sample: null, faturas: [], cfg: {metas: {}, rev: {}, cat: {}, alertas: {}, oport: {}, perfil: {}}, busy: false, filtro: {q: '', cat: '', mes: ''}};
@@ -260,13 +265,22 @@ const conferencia = (f) => {
 };
 
 // ---------- analysis ----------
+// regras de categoria melhoram com o tempo: o que ficou em "Outros" (ou numa categoria antiga) é reclassificado na hora
+function catAtual(r) {
+  if (r[4] !== 'c') return r[5];
+  if ((r[5] === 'Outros' || !CATS.includes(r[5]) || r[5] === 'Beleza e bem-estar' || r[5] === 'Saúde e farmácia') && typeof Leitor !== 'undefined') {
+    const n = Leitor.categoria(r[1]);
+    if (n !== 'Outros' && (r[5] === 'Outros' || !CATS.includes(r[5]) || n === 'Academia e esportes' || n === 'Médicos e exames')) return n;
+  }
+  return CATS.includes(r[5]) ? r[5] : 'Outros';
+}
 function analisar() {
   const tx = [];
   for (const f of S.faturas) f.l.forEach((r, i) => {
     if (r[4] === 'p') return;
     const id = `${f.id}~${i}`;
     tx.push({id, fid: f.id, mes: f.mes, dia: r[0], nome: r[1], valor: r[4] === 'e' ? -r[2] : r[2], parcela: r[3], tipo: r[4],
-      cat: S.cfg.cat[id] || r[5], catOrig: r[5], assin: r[6], cartao: `${f.banco}${f.final ? ' ' + f.final : ''}`});
+      cat: S.cfg.cat[id] || catAtual(r), catOrig: catAtual(r), assin: r[6], cartao: `${f.banco}${f.final ? ' ' + f.final : ''}`});
   });
   const compras = tx.filter((t) => t.tipo === 'c');
   const meses = [...new Set(S.faturas.map((f) => f.mes).filter((m) => m !== 'sem-data'))].sort();
@@ -326,28 +340,111 @@ function render() {
   if (!tem) return;
   A = analisar();
   const nF = S.faturas.length, nM = A.meses.length;
-  $('achado').textContent = A.eco > 0 ? `Dá para guardar ${brl(A.eco * 12)} por ano repetindo os seus melhores meses.` : `Seu mês típico custa ${brl(A.tipico)}.`;
-  $('achado-sub').textContent = `${nF} fatura${nF > 1 ? 's' : ''}, ${nM} ${nM === 1 ? 'mês' : 'meses'}, ${A.compras.length} compras. ` +
-    (A.grandes.length ? `${A.grandes.length} lançamentos de R$ 3 mil ou mais somam ${brl(sum(A.grandes, (t) => t.valor))}.` : '');
+  renderOnde();
   const subsAt = A.subs.filter((s) => s.ativa);
   const k = [
     ['Gasto no período', brlk(A.gasto), `${brl(A.gasto / Math.max(nM, 1))} por mês em média`],
     ['Mês típico', brl(A.tipico), 'Mediana dos meses completos, sem compras de R$ 3 mil ou mais'],
     ['Assinaturas ativas', brl(sum(subsAt, (s) => s.mensal)) + '/mês', `${subsAt.length} serviços · ${brl(sum(subsAt, (s) => s.mensal) * 12)} por ano`],
-    ['Possível impulso', brl(sum(A.imp, (t) => t.valor)), `${A.imp.length} compras · revise abaixo`]];
-  $('kpis').replaceChildren(...k.map(([l, v, s], i) => h('div', {class: 'kpi'}, h('div', {class: 'l'}, l), h('div', {class: 'v' + (i === 3 ? ' bad' : '')}, v), h('div', {class: 'l'}, s))));
+    ['Faturas lidas', String(nF), `${nM} ${nM === 1 ? 'mês' : 'meses'} · ${A.compras.length} compras`]];
+  $('kpis').replaceChildren(...k.map(([l, v, s]) => h('div', {class: 'kpi'}, h('div', {class: 'l'}, l), h('div', {class: 'v'}, v), h('div', {class: 'l'}, s))));
   $('mes-sub').textContent = A.meses.length >= 4 ? 'O primeiro e o último mês aparecem mais claros: podem ter só parte dos cartões. Em dourado, as compras de R$ 3 mil ou mais.' : 'Em dourado, as compras de R$ 3 mil ou mais.';
-  drawMes();
-  // categories
-  const maxC = A.cats[0] ? A.cats[0].total : 1, tot = sum(A.cats, (c) => c.total) || 1;
-  $('cats').replaceChildren(...A.cats.map((c) => h('div', {class: 'row'}, h('span', {class: 'n'}, c.cat), h('span', {class: 'num'}, `${brl(c.total)} · ${Math.round(100 * c.total / tot)}%`),
-    h('span', {class: 't'}, h('i', {class: ESCOLHA.has(c.cat) ? '' : 'm', style: `width:${Math.max(1, 100 * c.total / maxC)}%`})))));
+  drawMes(); renderCadaFatura();
   // subscriptions
   $('subs-sub').textContent = subsAt.length ? `${subsAt.length} ativas, somando ${brl(sum(subsAt, (s) => s.mensal))} por mês. Ativa é a que apareceu nas 3 últimas faturas.` : 'Nenhuma assinatura encontrada ainda.';
   $('subs').replaceChildren(...A.subs.map((s) => h('div', {class: 'sub', style: s.ativa ? '' : 'opacity:.55'},
     h('span', {class: 'av'}, s.nome.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()), h('span', {class: 'n', title: s.nome}, s.nome),
     h('span', {class: 'p'}, s.ativa ? brl(s.mensal, 2) : 'encerrada', h('small', null, s.ativa ? ` /mês · ${brl(s.mensal * 12)}/ano` : ` · ${brl(s.total)} no período`)))));
   renderMetas(); renderImpulso(); renderTx(); renderFaturas(); renderF1();
+}
+
+// ---------- para onde vai o seu dinheiro ----------
+const ondeAberto = new Set();
+renderOnde.ultimaOrdem = [];
+const lojaKey = (n) => n.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(IFD|PG|MP|EC|PAG|DL|SQ|PP)\s*\*\s*/, '').replace(/[\d#*_.\/-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 26);
+function renderOnde() {
+  const sel = $('onde-per'), ops = ['', ...[...A.meses].reverse()];
+  if (sel.options.length !== ops.length) sel.replaceChildren(...ops.map((m) => new Option(m ? `Fatura de ${mlabel(m)}` : (A.meses.length > 1 ? `Todas as faturas (${A.meses.length} meses)` : 'Toda a fatura'), m)));
+  if (!ops.includes(S.ondeMes || '')) S.ondeMes = '';
+  sel.value = S.ondeMes || '';
+  sel.onchange = () => { S.ondeMes = sel.value; renderOnde(); };
+  const cs = A.compras.filter((t) => !S.ondeMes || t.mes === S.ondeMes);
+  // estornos abatem da categoria da compra
+  const est = A.tx.filter((t) => t.tipo === 'e' && (!S.ondeMes || t.mes === S.ondeMes));
+  const m = new Map();
+  for (const t of cs) { const c = m.get(t.cat) || {cat: t.cat, total: 0, n: 0, itens: []}; c.total += t.valor; c.n++; c.itens.push(t); m.set(t.cat, c); }
+  const cats = [...m.values()].sort((a, b) => b.total - a.total);
+  if (!S.ondeMes) renderOnde.ultimaOrdem = cats.map((c) => c.cat);
+  const tot = sum(cats, (c) => c.total) || 1, nMes = S.ondeMes ? 1 : Math.max(A.meses.length, 1);
+  cats.forEach((c, i) => { c.cor = CORES[Math.min(i, CORES.length - 1)]; c.pct = 100 * c.total / tot; });
+  // título
+  // "Outros" não é resposta: o destaque é a maior categoria de verdade
+  const [c1, c2, c3] = cats.filter((c) => c.cat !== 'Outros'), outros = m.get('Outros');
+  $('achado').textContent = c1 ? `Você mais gasta com ${c1.cat.toLowerCase()}: ${brl(c1.total)}, ${Math.round(c1.pct)}% das compras.` : cats.length ? `Suas compras somam ${brl(tot)}.` : 'Nenhuma compra encontrada.';
+  $('achado-sub').textContent = [c2 && `Depois vêm ${c2.cat.toLowerCase()} (${brl(c2.total)})` + (c3 ? ` e ${c3.cat.toLowerCase()} (${brl(c3.total)}).` : '.'),
+    outros && `${brl(outros.total)} ficou sem categoria: abra "Outros" e escolha a categoria de cada compra.`,
+    `${cs.length} compras somando ${brl(tot)}` + (est.length ? `; estornos e créditos devolveram ${brl(-sum(est, (t) => t.valor))}.` : '.')].filter(Boolean).join(' ');
+  $('onde-tot').textContent = brl(tot); $('onde-n').textContent = `${cs.length} compras`;
+  // rosca
+  const svg = $('onde-donut'), NS = 'http://www.w3.org/2000/svg'; svg.replaceChildren();
+  const R = 90, r0 = 58, cx = 110, cy = 110; let a0 = -Math.PI / 2;
+  const top = cats.slice(0, 9), resto = cats.slice(9), fatias = resto.length ? [...top, {cat: 'Demais categorias', total: sum(resto, (c) => c.total), cor: CORES[9]}] : top;
+  for (const f of fatias) {
+    const ang = 2 * Math.PI * f.total / tot, a1 = a0 + Math.max(ang - 0.012, 0.001), big = ang > Math.PI ? 1 : 0;
+    const p = (rr, a) => `${cx + rr * Math.cos(a)} ${cy + rr * Math.sin(a)}`;
+    const path = document.createElementNS(NS, 'path');
+    path.setAttribute('d', fatias.length === 1 ? `M ${cx} ${cy - R} A ${R} ${R} 0 1 1 ${cx - 0.01} ${cy - R} L ${cx - 0.01} ${cy - r0} A ${r0} ${r0} 0 1 0 ${cx} ${cy - r0} Z`
+      : `M ${p(R, a0)} A ${R} ${R} 0 ${big} 1 ${p(R, a1)} L ${p(r0, a1)} A ${r0} ${r0} 0 ${big} 0 ${p(r0, a0)} Z`);
+    path.setAttribute('fill', f.cor);
+    const tt = document.createElementNS(NS, 'title'); tt.textContent = `${f.cat}: ${brl(f.total)} (${Math.round(100 * f.total / tot)}%)`; path.append(tt);
+    svg.append(path); a0 += ang;
+  }
+  // lista
+  $('onde-lista').replaceChildren(...cats.map((c) => {
+    const lojas = new Map();
+    for (const t of c.itens) { const k = lojaKey(t.nome) || t.nome; const l = lojas.get(k) || {nome: t.nome, v: 0, n: 0}; l.v += t.valor; l.n++; lojas.set(k, l); }
+    const topL = [...lojas.values()].sort((a, b) => b.v - a.v).slice(0, 6);
+    const itens = [...c.itens].sort((a, b) => b.valor - a.valor);
+    const det = h('details', {class: 'cat', open: ondeAberto.has(c.cat) ? '' : null},
+      h('summary', null,
+        h('span', {class: 'ic', style: `background:${c.cor}22`}, CAT_IC[c.cat] || '•'),
+        h('span', {class: 'cn'}, c.cat), h('span', {class: 'cv'}, brl(c.total)),
+        h('span', {class: 'cs'}, `${c.n} ${c.n === 1 ? 'compra' : 'compras'}` + (nMes > 1 ? ` · ${brl(c.total / nMes)} por mês` : '')),
+        h('span', {class: 'cp'}, `${c.pct < 1 ? c.pct.toFixed(1).replace('.', ',') : Math.round(c.pct)}%`),
+        h('span', {class: 'bar'}, h('i', {style: `width:${Math.max(1.5, c.pct)}%;background:${c.cor}`}))),
+      h('div', {class: 'det'},
+        h('div', null, h('h4', null, 'Onde mais gastou'), h('div', {class: 'lojas'}, ...topL.map((l) => h('div', null, h('span', {title: l.nome}, l.nome), h('span', null, `${brl(l.v)}${l.n > 1 ? ` · ${l.n}x` : ''}`))))),
+        h('div', null, h('h4', null, `Compras (${c.n})`), h('div', {class: 'cp-lista'}, ...itens.map((t) => {
+          const s = h('select', {'aria-label': 'Categoria de ' + t.nome}, CATS.map((x) => h('option', {value: x, selected: x === t.cat ? '' : null}, x)));
+          s.addEventListener('change', () => { if (s.value === t.catOrig) delete S.cfg.cat[t.id]; else S.cfg.cat[t.id] = s.value; ondeAberto.add(s.value); saveCfg(); render(); });
+          return h('div', {class: 'it'}, h('span', {class: 'sm mut'}, t.dia), h('span', {class: 'nm', title: t.nome}, t.nome, t.parcela ? h('span', {class: 'sm mut'}, ' ' + t.parcela) : ''), h('span', null, brl(t.valor, 2)), s);
+        })))));
+    det.addEventListener('toggle', () => { if (det.open) ondeAberto.add(c.cat); else ondeAberto.delete(c.cat); });
+    return det;
+  }));
+}
+
+function renderCadaFatura() {
+  const fs = [...S.faturas].sort((a, b) => (b.mes > a.mes) - (b.mes < a.mes));
+  const ordemCat = new Map(); renderOnde.ultimaOrdem.forEach((c, i) => ordemCat.set(c, i));
+  const cor = (c) => CORES[Math.min(ordemCat.has(c) ? ordemCat.get(c) : 9, CORES.length - 1)];
+  let totalGeral = 0;
+  $('fat-cards').replaceChildren(...fs.map((f) => {
+    const ts = A.tx.filter((t) => t.fid === f.id), cs = ts.filter((t) => t.tipo === 'c');
+    const comp = sum(cs, (t) => t.valor), cred = -sum(ts.filter((t) => t.tipo === 'e'), (t) => t.valor);
+    const valor = f.r && f.r.total_fatura != null ? +f.r.total_fatura : f.total != null ? f.total : comp - cred; totalGeral += valor;
+    const m = new Map(); for (const t of cs) m.set(t.cat, (m.get(t.cat) || 0) + t.valor);
+    const cats = [...m.entries()].sort((a, b) => b[1] - a[1]);
+    const venc = f.venc;
+    return h('div', {class: 'fat'},
+      h('div', {class: 'fm'}, `Fatura de ${mlabel(f.mes)}`), h('div', {class: 'fb'}, `${f.banco}${f.final ? ' · final ' + f.final : ''}`),
+      h('div', {class: 'fv'}, brl(valor, 2)),
+      h('div', {class: 'stk', title: 'Compras por categoria'}, ...cats.map(([c, v]) => h('i', {style: `width:${100 * v / (comp || 1)}%;background:${cor(c)}`, title: `${c}: ${brl(v)}`}))),
+      h('div', {class: 'tc'}, ...cats.slice(0, 4).map(([c, v]) => h('div', null, h('span', null, `${CAT_IC[c] || '•'} ${c}`), h('span', null, brl(v))))),
+      h('div', {class: 'dt'}, `${cs.length} compras · ${brl(comp)}` + (cred > 0 ? ` · créditos ${brl(cred)}` : '') + (venc ? ` · vence ${String(venc).split('-').reverse().join('/')}` : '')));
+  }));
+  $('fat-tit').textContent = fs.length === 1 ? `Sua fatura de ${mlabel(fs[0].mes)}: ${brl(totalGeral, 2)}` : `${fs.length} faturas somam ${brl(totalGeral, 2)}`;
+  $('fig-mes-card').hidden = A.meses.length < 2;
 }
 
 function drawMes() {
