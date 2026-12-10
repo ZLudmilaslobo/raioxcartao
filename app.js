@@ -21,18 +21,18 @@ const q25 = (a) => { const s = [...a].sort((x, y) => x - y); if (!s.length) retu
 const sum = (a, f = (x) => x) => a.reduce((t, x) => t + (+f(x) || 0), 0);
 
 const CATS = ['Mercado', 'Restaurantes e bares', 'Delivery', 'Doces, cafés e sorvetes', 'Compras online', 'Moda e acessórios',
-  'Viagens', 'Transporte', 'Combustível e carro', 'Saúde e farmácia', 'Médicos e exames', 'Academia e esportes', 'Beleza e bem-estar', 'Pets', 'Casa e utilidades',
+  'Viagens', 'Transporte', 'Combustível e carro', 'Saúde e farmácia', 'Médicos e exames', 'Academia e esportes', 'Beleza e bem-estar', 'Pets', 'Casa e utilidades', 'Tecnologia e eletrônicos',
   'Lazer e eventos', 'Assinaturas e serviços digitais', 'Educação e cursos', 'Seguros', 'Investimentos e cripto', 'Tarifas e IOF', 'Outros'];
 const ESCOLHA = new Set(['Restaurantes e bares', 'Delivery', 'Doces, cafés e sorvetes', 'Compras online', 'Moda e acessórios', 'Lazer e eventos', 'Beleza e bem-estar', 'Casa e utilidades']);
 const GRANDE = 3000;
 const CAT_IC = {'Mercado': '🛒', 'Restaurantes e bares': '🍽️', 'Delivery': '🛵', 'Doces, cafés e sorvetes': '☕', 'Compras online': '📦', 'Moda e acessórios': '👗',
   'Viagens': '✈️', 'Transporte': '🚕', 'Combustível e carro': '⛽', 'Saúde e farmácia': '💊', 'Médicos e exames': '🩺', 'Academia e esportes': '🏋️', 'Beleza e bem-estar': '💅',
   'Pets': '🐾', 'Casa e utilidades': '🏠', 'Lazer e eventos': '🎟️', 'Assinaturas e serviços digitais': '📺', 'Educação e cursos': '🎓', 'Seguros': '🛡️',
-  'Investimentos e cripto': '📈', 'Tarifas e IOF': '🏦', 'Outros': '❔'};
+  'Investimentos e cripto': '📈', 'Tarifas e IOF': '🏦', 'Tecnologia e eletrônicos': '💻', 'Outros': '❔'};
 const CORES = ['#2f62d6', '#ff2fc8', '#18c25a', '#f2b632', '#7a4cf0', '#ff7a2f', '#14b8c4', '#e5484d', '#0b0b0f', '#9aa7bd'];
 
 // ---------- state ----------
-const S = {db: null, uid: null, sample: null, faturas: [], cfg: {metas: {}, rev: {}, cat: {}, alertas: {}, oport: {}, perfil: {}}, busy: false, filtro: {q: '', cat: '', mes: ''}};
+const S = {db: null, uid: null, sample: null, faturas: [], cfg: {metas: {}, rev: {}, cat: {}, catLoja: {}, alertas: {}, oport: {}, perfil: {}}, busy: false, filtro: {q: '', cat: '', mes: ''}};
 
 const fala = (t) => { $('raio-fala').textContent = t; };
 const erro = (t) => { const e = $('erro'); e.hidden = !t; e.textContent = t || ''; };
@@ -89,7 +89,7 @@ async function load() {
   const timer = setTimeout(() => fala('Estou demorando para achar seus dados salvos… se nada aparecer, recarregue a página.'), 10000);
   try {
     const r = await store.list();
-    S.faturas = r.faturas; if (r.cfg) S.cfg = {metas: {}, rev: {}, cat: {}, alertas: {}, oport: {}, perfil: {}, ...r.cfg};
+    S.faturas = r.faturas; if (r.cfg) S.cfg = {metas: {}, rev: {}, cat: {}, catLoja: {}, alertas: {}, oport: {}, perfil: {}, ...r.cfg};
   } catch (e) {
     erro('Não consegui abrir seus dados salvos agora. Tente recarregar a página em instantes.');
   } finally { clearTimeout(timer); }
@@ -284,7 +284,7 @@ function analisar() {
     if (r[4] === 'p') return;
     const id = `${f.id}~${i}`;
     tx.push({id, fid: f.id, mes: f.mes, dia: r[0], nome: r[1], valor: r[4] === 'e' ? -r[2] : r[2], parcela: r[3], tipo: r[4],
-      cat: S.cfg.cat[id] || catAtual(r), catOrig: catAtual(r), assin: r[6], cartao: `${f.banco}${f.final ? ' ' + f.final : ''}`});
+      cat: S.cfg.cat[id] || (r[4] === 'c' && (S.cfg.catLoja || {})[lojaKey(r[1])]) || catAtual(r), catOrig: catAtual(r), assin: r[6], cartao: `${f.banco}${f.final ? ' ' + f.final : ''}`});
   });
   const compras = tx.filter((t) => t.tipo === 'c');
   const meses = [...new Set(S.faturas.map((f) => f.mes).filter((m) => m !== 'sem-data'))].sort();
@@ -364,6 +364,16 @@ function render() {
 
 // ---------- para onde vai o seu dinheiro ----------
 const ondeAberto = new Set();
+// trocar a categoria de uma compra ensina o Raio: vale para todas as compras da mesma loja, agora e nas próximas faturas
+function mudaCategoria(t, v) {
+  const k = lojaKey(t.nome);
+  S.cfg.catLoja = S.cfg.catLoja || {};
+  if (v === t.catOrig) delete S.cfg.catLoja[k]; else S.cfg.catLoja[k] = v;
+  let n = 0;
+  for (const x of A.tx) if (x.tipo === 'c' && lojaKey(x.nome) === k) { delete S.cfg.cat[x.id]; n++; }
+  fala(n > 1 ? `Aprendi! As ${n} compras de ${t.nome} foram para ${v}, e as próximas também vão.` : `Aprendi! ${t.nome} agora é ${v}, inclusive nas próximas faturas.`);
+  saveCfg(); render();
+}
 renderOnde.ultimaOrdem = [];
 const lojaKey = (n) => n.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(IFD|PG|MP|EC|PAG|DL|SQ|PP)\s*\*\s*/, '').replace(/[\d#*_.\/-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 26);
 function renderOnde() {
@@ -418,9 +428,15 @@ function renderOnde() {
         h('span', {class: 'bar'}, h('i', {style: `width:${Math.max(1.5, c.pct)}%;background:${c.cor}`}))),
       h('div', {class: 'det'},
         h('div', null, h('h4', null, 'Onde mais gastou'), h('div', {class: 'lojas'}, ...topL.map((l) => h('div', null, h('span', {title: l.nome}, l.nome), h('span', null, `${brl(l.v)}${l.n > 1 ? ` · ${l.n}x` : ''}`))))),
+        c.cat === 'Outros' ? h('div', null, h('h4', null, `Escolha a categoria de cada loja (${lojas.size})`), h('div', {class: 'cp-lista'}, ...[...lojas.values()].sort((a, b) => b.v - a.v).map((l) => {
+          const t = c.itens.find((x) => x.nome === l.nome);
+          const s = h('select', {'aria-label': 'Categoria de ' + l.nome}, h('option', {value: 'Outros', selected: ''}, 'Escolher categoria…'), ...CATS.filter((x) => x !== 'Outros').map((x) => h('option', {value: x}, x)));
+          s.addEventListener('change', () => { ondeAberto.add(s.value); mudaCategoria(t, s.value); });
+          return h('div', {class: 'it'}, h('span', {class: 'sm mut'}, l.n > 1 ? `${l.n}x` : ''), h('span', {class: 'nm', title: l.nome}, l.nome), h('span', null, brl(l.v, 2)), s);
+        }))) :
         h('div', null, h('h4', null, `Compras (${c.n})`), h('div', {class: 'cp-lista'}, ...itens.map((t) => {
           const s = h('select', {'aria-label': 'Categoria de ' + t.nome}, CATS.map((x) => h('option', {value: x, selected: x === t.cat ? '' : null}, x)));
-          s.addEventListener('change', () => { if (s.value === t.catOrig) delete S.cfg.cat[t.id]; else S.cfg.cat[t.id] = s.value; ondeAberto.add(s.value); saveCfg(); render(); });
+          s.addEventListener('change', () => { ondeAberto.add(s.value); mudaCategoria(t, s.value); });
           return h('div', {class: 'it'}, h('span', {class: 'sm mut'}, t.dia), h('span', {class: 'nm', title: t.nome}, t.nome, t.parcela ? h('span', {class: 'sm mut'}, ' ' + t.parcela) : ''), h('span', null, brl(t.valor, 2)), s);
         })))));
     det.addEventListener('toggle', () => { if (det.open) ondeAberto.add(c.cat); else ondeAberto.delete(c.cat); });
@@ -522,7 +538,7 @@ function renderTx() {
     let cat = t.cat, impC = '';
     if (t.tipo === 'c') {
       cat = h('select', {'aria-label': 'Categoria de ' + t.nome}, CATS.map((c) => h('option', {value: c, selected: c === t.cat ? '' : null}, c)));
-      cat.addEventListener('change', () => { if (cat.value === t.catOrig) delete S.cfg.cat[t.id]; else S.cfg.cat[t.id] = cat.value; saveCfg(); render(); });
+      cat.addEventListener('change', () => mudaCategoria(t, cat.value));
       impC = h('button', {class: 'imp' + (t.impulso ? ' on' : ''), type: 'button', title: t.sinais.length ? 'Sinais: ' + t.sinais.join(', ') : 'Marcar como impulso',
         onclick: () => { S.cfg.rev[t.id] = t.impulso ? 'nao' : 'sim'; saveCfg(); render(); }}, t.impulso ? 'Impulso' : 'Não');
     }
@@ -858,7 +874,7 @@ $('btn-apagar-sim').addEventListener('click', async () => {
   try {
     for (const f of S.faturas) await store.del(f.id);
     await store.delCfg();
-    S.faturas = []; S.cfg = {metas: {}, rev: {}, cat: {}, alertas: {}, oport: {}, perfil: {}}; $('confirma').hidden = true; $('jobs').replaceChildren();
+    S.faturas = []; S.cfg = {metas: {}, rev: {}, cat: {}, catLoja: {}, alertas: {}, oport: {}, perfil: {}}; $('confirma').hidden = true; $('jobs').replaceChildren();
     fala('Pronto, apaguei tudo. Quando quiser, é só mandar novas faturas.'); render();
   } catch (e) { erro('Não consegui apagar tudo agora. Tente de novo.'); }
   $('btn-apagar-sim').disabled = false;
