@@ -248,7 +248,7 @@ async function processFiles(files) {
       else if (code === 'senha') st.textContent = 'PDF com senha: não abri sem a senha';
       else if (code === 'ocr_rede') st.textContent = 'não consegui baixar o leitor de imagens (sem internet?)';
       else if (code === 'imagem') st.textContent = 'não consegui abrir esta imagem (use JPG ou PNG)';
-      else if (code === 'banco') { st.textContent = 'não reconheci os lançamentos'; erro('O Raio não conseguiu achar os lançamentos deste PDF. Tente baixar a fatura em CSV ou OFX no app do banco, ou veja "Não conseguiu ler sua fatura?" logo acima.'); }
+      else if (code === 'banco') { st.textContent = 'não reconheci os lançamentos'; erro('O Raio não conseguiu achar os lançamentos deste PDF. Tente baixar a fatura em CSV ou OFX no app do banco, ou veja a ajuda "Não conseguiu ler sua fatura?" no fim da página.'); }
       else if (code === 'chave') { st.textContent = 'chave recusada'; erro('A Anthropic recusou a chave. Confira se ela foi copiada inteira e se a sua conta tem crédito.'); parou = true; }
       else if (code === 'invalid_json') st.textContent = 'a leitura falhou, tente enviar de novo';
       else if (code === 'quota_exceeded') { st.textContent = 'espaço cheio'; erro('Seu espaço de dados neste app está cheio. Apague faturas antigas para enviar novas.'); parou = true; }
