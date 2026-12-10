@@ -32,7 +32,7 @@ const CAT_IC = {'Mercado': '🛒', 'Restaurantes e bares': '🍽️', 'Delivery'
 const CORES = ['#2f62d6', '#ff2fc8', '#18c25a', '#f2b632', '#7a4cf0', '#ff7a2f', '#14b8c4', '#e5484d', '#0b0b0f', '#9aa7bd'];
 
 // ---------- state ----------
-const S = {db: null, uid: null, sample: null, faturas: [], cfg: {metas: {}, rev: {}, cat: {}, catLoja: {}, alertas: {}, oport: {}, perfil: {}}, busy: false, filtro: {q: '', cat: '', mes: ''}};
+const S = {db: null, uid: null, sample: null, faturas: [], cfg: {metas: {}, rev: {}, cat: {}, catLoja: {}, susp: {}, alertas: {}, oport: {}, perfil: {}}, busy: false, filtro: {q: '', cat: '', mes: ''}};
 
 const fala = (t) => { $('raio-fala').textContent = t; };
 const erro = (t) => { const e = $('erro'); e.hidden = !t; e.textContent = t || ''; };
@@ -89,7 +89,7 @@ async function load() {
   const timer = setTimeout(() => fala('Estou demorando para achar seus dados salvos… se nada aparecer, recarregue a página.'), 10000);
   try {
     const r = await store.list();
-    S.faturas = r.faturas; if (r.cfg) S.cfg = {metas: {}, rev: {}, cat: {}, catLoja: {}, alertas: {}, oport: {}, perfil: {}, ...r.cfg};
+    S.faturas = r.faturas; if (r.cfg) S.cfg = {metas: {}, rev: {}, cat: {}, catLoja: {}, susp: {}, alertas: {}, oport: {}, perfil: {}, ...r.cfg};
   } catch (e) {
     erro('Não consegui abrir seus dados salvos agora. Tente recarregar a página em instantes.');
   } finally { clearTimeout(timer); }
@@ -282,13 +282,14 @@ function analisar() {
   const cats = [...new Set(compras.map((t) => t.cat))].map((c) => ({cat: c, total: sum(compras.filter((t) => t.cat === c), (t) => t.valor)})).sort((a, b) => b.total - a.total);
   // goals
   const ultimo = completos[completos.length - 1];
-  const metas = cats.map(({cat}) => {
-    const vals = completos.map((m) => baseMes(m, (t) => t.cat === cat));
-    const tip = Math.round(median(vals)), bom = Math.round(q25(vals)), escolha = ESCOLHA.has(cat);
-    const propria = S.cfg.metas[slug(cat)] != null, meta = propria ? +S.cfg.metas[slug(cat)] : (escolha ? bom : tip);
-    const ult = Math.round(baseMes(ultimo, (t) => t.cat === cat));
-    return {cat, tip, bom, meta, propria, escolha, ult, eco: Math.max(0, tip - meta), st: ult <= meta ? 'Dentro' : ult <= meta * 1.2 ? 'Perto' : 'Acima'};
-  }).filter((m) => m.tip >= 30 && m.cat !== 'Tarifas e IOF').sort((a, b) => (b.escolha - a.escolha) || b.tip - a.tip);
+  // metas: todas as categorias usadas, com o gasto médio por mês; a meta começa vazia e a pessoa escolhe o máximo
+  const nMeses = Math.max(meses.length, 1);
+  const metas = cats.map(({cat, total}) => {
+    const gasto = Math.round(total / nMeses);
+    const propria = S.cfg.metas[slug(cat)] != null && S.cfg.metas[slug(cat)] !== '', meta = propria ? +S.cfg.metas[slug(cat)] : null;
+    return {cat, gasto, meta, propria, eco: meta != null ? Math.max(0, gasto - meta) : 0,
+      st: meta == null ? '' : gasto <= meta ? 'Dentro' : gasto <= meta * 1.2 ? 'Perto' : 'Acima'};
+  }).sort((a, b) => b.gasto - a.gasto);
   // subscriptions
   const lastMeses = meses.slice(-3);
   const subs = [...new Set(compras.filter((t) => t.assin).map((t) => t.assin.trim().toLowerCase()))].map((key) => {
@@ -323,13 +324,13 @@ function render() {
     ['Faturas lidas', String(nF), `${nM} ${nM === 1 ? 'mês' : 'meses'} · ${A.compras.length} compras`]];
   $('kpis').replaceChildren(...k.map(([l, v, s]) => h('div', {class: 'kpi'}, h('div', {class: 'l'}, l), h('div', {class: 'v'}, v), h('div', {class: 'l'}, s))));
   $('mes-sub').textContent = A.meses.length >= 4 ? 'O primeiro e o último mês aparecem mais claros: podem ter só parte dos cartões. Em dourado, as compras de R$ 3 mil ou mais.' : 'Em dourado, as compras de R$ 3 mil ou mais.';
-  drawMes(); renderCadaFatura();
+  drawMes(); renderCadaFatura(); renderEstranhas();
   // subscriptions
   $('subs-sub').textContent = subsAt.length ? `${subsAt.length} ativas, somando ${brl(sum(subsAt, (s) => s.mensal))} por mês. Ativa é a que apareceu nas 3 últimas faturas.` : 'Nenhuma assinatura encontrada ainda.';
   $('subs').replaceChildren(...A.subs.map((s) => h('div', {class: 'sub', style: s.ativa ? '' : 'opacity:.55'},
     h('span', {class: 'av'}, s.nome.split(/\s+/).slice(0, 2).map((w) => w[0]).join('').toUpperCase()), h('span', {class: 'n', title: s.nome}, s.nome),
     h('span', {class: 'p'}, s.ativa ? brl(s.mensal, 2) : 'encerrada', h('small', null, s.ativa ? ` /mês · ${brl(s.mensal * 12)}/ano` : ` · ${brl(s.total)} no período`)))));
-  renderMetas(); renderImpulso(); renderTx(); renderFaturas(); renderF1();
+  renderMetas(); renderTx(); renderFaturas(); renderF1();
 }
 
 // ---------- para onde vai o seu dinheiro ----------
@@ -437,26 +438,99 @@ function renderOnde() {
   }));
 }
 
+// ---------- cobranças estranhas: pequenas, mas que valem a pergunta "você reconhece?" ----------
+// serviços que costumam aparecer sem a pessoa lembrar de ter assinado (consulta de processos, de CPF, "proteção", clubes de desconto…)
+const SUSP_NOMES = /JUS ?BRASIL|ESCAVADOR|DIGESTO|CONSULTA ?(CPF|SOCIO|PROCESSO|NOME|PLACA)|BUSCA ?(CPF|PESSOA)|LOCALIZA ?PESSOA|SERASA|\bSPC\b|BOA ?VISTA ?SCPC|CHECK ?OK|PROTE(CAO|GE)\b|SEGURO (CARTAO|PERDA|ROUBO|PROTEGIDO)|CARTAO PROTEGIDO|PERDA E ROUBO|CLUBE DE (DESCONTO|VANTAGENS)|DESCONTO ?CLUBE|\bSMS\b|HOROSCOPO|TAROT|LIMPA(R)? ?NOME|LIMPEZA DE NOME|MULTAS? ONLINE|CERTIDAO ONLINE|SEGUNDA VIA/;
+const SUSP_TESTE = /\bTEST|VERIFIC|VERIFY|\bAUTH\b|VALIDA(CAO|TION)|\bTRIAL\b|FREE ?TRIAL/;
+function cobrancasEstranhas() {
+  const cs = A.compras, porLoja = new Map();
+  for (const t of cs) { const k = lojaKey(t.nome); if (!porLoja.has(k)) porLoja.set(k, []); porLoja.get(k).push(t); }
+  const out = new Map();
+  const add = (t, motivo) => {
+    const k = lojaKey(t.nome); if ((S.cfg.susp || {})[k] === 'ok') return;
+    const o = out.get(k) || {k, nome: t.nome, itens: [], motivos: new Set()};
+    if (!o.itens.includes(t)) o.itens.push(t); o.motivos.add(motivo); out.set(k, o);
+  };
+  for (const t of cs) {
+    const u = t.nome.toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+    if (t.cat === 'Tarifas e IOF') continue;
+    if (SUSP_NOMES.test(u)) add(t, 'serviço que costuma cobrar sem a pessoa lembrar de ter assinado');
+    else if (SUSP_TESTE.test(u)) add(t, 'nome de teste ou verificação de cartão');
+  }
+  for (const [, ts] of porLoja) {
+    const vs = ts.map((t) => t.valor);
+    // loja desconhecida que só fez cobranças minúsculas (às vezes usadas para testar se o cartão funciona)
+    if (ts.every((t) => t.valor <= 5 && t.cat === 'Outros' && !t.assin)) ts.forEach((t) => add(t, 'cobrança muito pequena de uma loja que não aparece em outras compras; às vezes é usada para testar se o cartão funciona'));
+    // 3 ou mais cobranças iguais e pequenas da mesma loja no mesmo dia
+    const dias = new Map(); for (const t of ts) if (t.valor <= 10) { const d = `${t.mes}|${t.dia}|${t.valor}`; dias.set(d, (dias.get(d) || []).concat([t])); }
+    for (const g of dias.values()) if (g.length >= 3) g.forEach((t) => add(t, `${g.length} cobranças iguais de ${brl(g[0].valor, 2)} no mesmo dia`));
+    // o mesmo valor pequeno em 3 meses ou mais, de uma loja sem categoria e que não é assinatura conhecida
+    const meses = new Set(ts.map((t) => t.dia.slice(3)));
+    if (meses.size >= 3 && ts.every((t) => t.valor < 80 && !t.assin && t.cat === 'Outros') && Math.max(...vs) - Math.min(...vs) <= 0.5)
+      ts.forEach((t) => add(t, `o mesmo valor (${brl(vs[0], 2)}) todo mês, como uma assinatura que você pode não lembrar de ter feito`));
+  }
+  return [...out.values()].sort((a, b) => sum(b.itens, (t) => t.valor) - sum(a.itens, (t) => t.valor));
+}
+function renderEstranhas() {
+  const lista = cobrancasEstranhas(), sec = $('estranhas');
+  sec.hidden = !lista.length;
+  if (!lista.length) return;
+  $('estr-sub').textContent = `${lista.length} ${lista.length === 1 ? 'cobrança parece estranha' : 'cobranças parecem estranhas'}. Não quer dizer que seja golpe: confira se você reconhece.`;
+  $('estr-lista').replaceChildren(...lista.map((o) => {
+    const total = sum(o.itens, (t) => t.valor);
+    const naoRec = (S.cfg.susp || {})[o.k] === 'nao';
+    const ajuda = h('div', {class: 'estr-ajuda', hidden: naoRec ? null : ''},
+      h('b', null, 'Se você não reconhece:'),
+      h('ol', null, h('li', null, 'Ligue para o banco (o número fica no verso do cartão) e conteste a cobrança.'),
+        h('li', null, 'Se for uma assinatura, peça o cancelamento direto no site do serviço.'),
+        h('li', null, 'Se houver outras cobranças que você não fez, peça um cartão novo.')));
+    const marca = (v) => () => { S.cfg.susp = S.cfg.susp || {}; S.cfg.susp[o.k] = v; saveCfg(); if (v === 'ok') render(); else ajuda.hidden = false; };
+    return h('div', {class: 'estr'},
+      h('div', {class: 'estr-t'}, h('b', {title: o.nome}, o.nome), h('span', {class: 'estr-v'}, brl(total, 2))),
+      h('div', {class: 'sm mut'}, `${o.itens.length} ${o.itens.length === 1 ? 'cobrança' : 'cobranças'} · ` + o.itens.slice(0, 4).map((t) => `${t.dia} (${brl(t.valor, 2)})`).join(', ') + (o.itens.length > 4 ? '…' : '')),
+      h('div', {class: 'sm'}, 'Por que chamou atenção: ' + [...o.motivos].join('; ') + '.'),
+      h('div', {class: 'estr-q'}, h('span', null, 'Você reconhece este gasto?'),
+        h('button', {class: 'btn', type: 'button', onclick: marca('ok')}, 'Sim, reconheço'),
+        h('button', {class: 'btn pri', type: 'button', onclick: marca('nao')}, 'Não reconheço')),
+      ajuda);
+  }));
+}
+
 function renderCadaFatura() {
   const fs = [...S.faturas].sort((a, b) => (b.mes > a.mes) - (b.mes < a.mes));
   const ordemCat = new Map(); renderOnde.ultimaOrdem.forEach((c, i) => ordemCat.set(c, i));
   const cor = (c) => CORES[Math.min(ordemCat.has(c) ? ordemCat.get(c) : 9, CORES.length - 1)];
-  let totalGeral = 0;
+  let totGeral = 0, gastoGeral = 0;
   $('fat-cards').replaceChildren(...fs.map((f) => {
     const ts = A.tx.filter((t) => t.fid === f.id), cs = ts.filter((t) => t.tipo === 'c');
-    const comp = sum(cs, (t) => t.valor), cred = -sum(ts.filter((t) => t.tipo === 'e'), (t) => t.valor);
-    const valor = f.r && f.r.total_fatura != null ? +f.r.total_fatura : f.total != null ? f.total : comp - cred; totalGeral += valor;
+    const comp = sum(cs, (t) => t.valor), cred = -sum(ts.filter((t) => t.tipo === 'e'), (t) => t.valor), pagos = sum(f.l.filter((x) => x[4] === 'p'), (x) => x[2]);
+    const gasto = comp - cred;
+    // total da fatura: o que o banco imprime, conferido com os lançamentos; se não fechar, mostra o calculado e avisa
+    const r = f.r || {}, imp = r.total_fatura != null ? +r.total_fatura : null;
+    const saldo = r.saldo_anterior != null ? +r.saldo_anterior : null, pag = r.pagamentos != null ? +r.pagamentos : pagos;
+    const esperado = saldo != null ? saldo - pag + gasto : gasto;
+    const fecha = imp != null && (Math.abs(imp - gasto) < 1 || Math.abs(imp - comp) < 1 || Math.abs(imp - esperado) < 1);
+    const total = imp != null && (fecha || imp >= gasto * 0.5) ? imp : esperado;
+    totGeral += total; gastoGeral += gasto;
+    const st = imp == null ? ['mut', 'o banco não mostrou o total; calculei pelos lançamentos']
+      : fecha ? ['ok', '✓ confere com os lançamentos']
+      : total === imp ? ['warn', `inclui ${brl(Math.abs(imp - gasto), 2)} de saldo anterior, pagamentos ou encargos; confira`]
+      : ['warn', `li ${brl(imp, 2)} como total no PDF, mas não fecha; mostrei o calculado`];
     const m = new Map(); for (const t of cs) m.set(t.cat, (m.get(t.cat) || 0) + t.valor);
     const cats = [...m.entries()].sort((a, b) => b[1] - a[1]);
     const venc = f.venc;
     return h('div', {class: 'fat'},
       h('div', {class: 'fm'}, `Fatura de ${mlabel(f.mes)}`), h('div', {class: 'fb'}, `${f.banco}${f.bandeira ? ' · ' + f.bandeira : ''}${f.final ? ' · final ' + f.final : ''}${f.ocr ? ' · lida da imagem' : ''}`),
-      h('div', {class: 'fv'}, brl(valor, 2)),
+      h('div', {class: 'fduo'},
+        h('div', null, h('div', {class: 'fl'}, 'Total da fatura'), h('div', {class: 'fv'}, brl(total, 2))),
+        h('div', null, h('div', {class: 'fl'}, 'Gasto nesta fatura'), h('div', {class: 'fv2'}, brl(gasto, 2)))),
+      h('div', {class: 'fst ' + st[0]}, st[1]),
       h('div', {class: 'stk', title: 'Compras por categoria'}, ...cats.map(([c, v]) => h('i', {style: `width:${100 * v / (comp || 1)}%;background:${cor(c)}`, title: `${c}: ${brl(v)}`}))),
       h('div', {class: 'tc'}, ...cats.slice(0, 4).map(([c, v]) => h('div', null, h('span', null, `${CAT_IC[c] || '•'} ${c}`), h('span', null, brl(v))))),
-      h('div', {class: 'dt'}, `${cs.length} compras · ${brl(comp)}` + (cred > 0 ? ` · créditos ${brl(cred)}` : '') + (venc ? ` · vence ${String(venc).split('-').reverse().join('/')}` : '')));
+      h('div', {class: 'dt'}, `${cs.length} compras · ${brl(comp, 2)}` + (cred > 0 ? ` · estornos e créditos ${brl(cred, 2)}` : '') + (venc ? ` · vence ${String(venc).split('-').reverse().join('/')}` : '')));
   }));
-  $('fat-tit').textContent = fs.length === 1 ? `Sua fatura de ${mlabel(fs[0].mes)}: ${brl(totalGeral, 2)}` : `${fs.length} faturas somam ${brl(totalGeral, 2)}`;
+  $('fat-tit').textContent = fs.length === 1 ? `Sua fatura de ${mlabel(fs[0].mes)}: ${brl(totGeral, 2)}` : `${fs.length} faturas: ${brl(totGeral, 2)} no total`;
+  $('mes-sub').textContent = `Gasto nas compras: ${brl(gastoGeral, 2)}. "Total da fatura" é o valor a pagar; "Gasto nesta fatura" são as compras do período menos estornos e créditos.`;
   $('fig-mes-card').hidden = A.meses.length < 2;
 }
 
@@ -489,15 +563,16 @@ function drawMes() {
 const ro = new ResizeObserver(() => { if (A) drawMes(); }); ro.observe($('fig-mes'));
 
 function renderMetas() {
-  $('eco-ano').textContent = brl(A.eco * 12) + ' por ano';
-  $('eco-mes').textContent = `${brl(A.eco)} por mês · último mês completo: ${mlabel(A.ultimo)}`;
+  const comMeta = A.metas.filter((m) => m.meta != null);
+  $('eco-ano').textContent = comMeta.length ? brl(sum(comMeta, (m) => m.meta)) + ' por mês' : 'Nenhuma meta ainda';
+  $('eco-mes').textContent = comMeta.length ? `${comMeta.length === 1 ? 'Nessa categoria' : `Nessas ${comMeta.length} categorias`} você gasta hoje ${brl(sum(comMeta, (m) => m.gasto))} por mês` + (A.eco > 0 ? `; dentro das metas, guardaria ${brl(A.eco)} por mês (${brl(A.eco * 12)} por ano).` : '.') : 'Digite ao lado de cada categoria o máximo que você quer gastar por mês.';
   $('metas').replaceChildren(...A.metas.map((m) => {
-    const inp = h('input', {class: 'metain' + (m.propria ? ' own' : ''), type: 'number', min: '0', step: '10', inputmode: 'numeric', value: String(m.meta), 'aria-label': 'Meta mensal para ' + m.cat});
+    const inp = h('input', {class: 'metain' + (m.propria ? ' own' : ''), type: 'number', min: '0', step: '10', inputmode: 'numeric', placeholder: 'R$ 0', value: m.meta != null ? String(m.meta) : '', 'aria-label': 'Meta mensal para ' + m.cat});
     inp.addEventListener('change', () => { const v = inp.value.trim(); if (v === '') delete S.cfg.metas[slug(m.cat)]; else S.cfg.metas[slug(m.cat)] = Math.max(0, Math.round(+v)); saveCfg(); render(); });
     const cor = m.st === 'Dentro' ? 'ok' : m.st === 'Acima' ? 'bad' : 'warn';
-    return h('tr', null, h('td', null, h('b', null, m.cat), h('div', {class: 'sm mut'}, m.escolha ? 'Escolha' : 'Essencial ou planejado')),
-      h('td', {class: 'r'}, brl(m.tip)), h('td', {class: 'r'}, brl(m.bom)), h('td', {class: 'r'}, inp), h('td', {class: 'r'}, brl(m.ult)),
-      h('td', null, h('span', {class: 'st ' + cor}, m.st)), h('td', {class: 'r' + (m.eco ? ' ok' : '')}, m.eco ? brl(m.eco) : '—'));
+    return h('tr', null, h('td', null, h('b', null, `${CAT_IC[m.cat] || '•'} ${m.cat}`)),
+      h('td', {class: 'r'}, brl(m.gasto)), h('td', {class: 'r'}, inp),
+      h('td', null, m.st ? h('span', {class: 'st ' + cor}, m.st === 'Acima' || m.st === 'Perto' ? `${m.st} · ${brl(m.gasto - m.meta)} a mais` : 'Dentro') : h('span', {class: 'sm mut'}, '—')));
   }));
 }
 
@@ -536,7 +611,7 @@ function renderTx() {
         onclick: () => { S.cfg.rev[t.id] = t.impulso ? 'nao' : 'sim'; saveCfg(); render(); }}, t.impulso ? 'Impulso' : 'Não');
     }
     return h('tr', null, h('td', null, mlabel(t.mes)), h('td', null, t.dia), h('td', null, t.nome, t.parcela ? h('span', {class: 'sm mut'}, ' ' + t.parcela) : ''),
-      h('td', {class: 'r' + (t.valor < 0 ? ' ok' : '')}, brl(t.valor, 2)), h('td', null, cat), h('td', null, impC));
+      h('td', {class: 'r' + (t.valor < 0 ? ' ok' : '')}, brl(t.valor, 2)), h('td', null, cat));
   }));
 }
 
@@ -689,7 +764,7 @@ function analisarF1() {
   const ops = alertas.filter((a) => a.valor > 0 && !['Está certo', 'Descartado'].includes(a.status) && a.verificacao !== 'Fora do seu padrão' && a.verificacao !== 'Total da fatura')
     .map((a) => ({id: 'al-' + a.id, titulo: a.titulo, tipo: {Alerta: 'Dinheiro que pode voltar', Custo: 'Custo que pode ser evitado', 'Para conferir': 'Assinatura para revisar'}[a.tipo], valor: a.valor,
       natureza: a.tipo === 'Alerta' ? 'uma vez' : a.verificacao === 'Juros, multa e mora' || a.verificacao === 'Anuidade e tarifas' ? 'no período' : 'por ano', acao: a.acao}));
-  if (A.eco > 0) ops.push({id: 'metas', titulo: 'Ficar no seu mês bom nas categorias de escolha', tipo: 'Despesa que pode ser reduzida', valor: A.eco * 12, natureza: 'por ano', acao: 'Ajuste as metas e acompanhe mês a mês.'});
+  if (A.eco > 0) ops.push({id: 'metas', titulo: 'Ficar dentro das metas que você definiu', tipo: 'Despesa que pode ser reduzida', valor: A.eco * 12, natureza: 'por ano', acao: 'Ajuste as metas e acompanhe mês a mês.'});
   const subsAt = A.subs.filter((s) => s.ativa);
   if (subsAt.length >= 5) ops.push({id: 'assinaturas', titulo: `${subsAt.length} assinaturas ativas`, tipo: 'Assinatura para revisar', valor: sum(subsAt, (s) => s.mensal) * 12, natureza: 'por ano', acao: 'Cancele as que não usou no último mês.'});
   ops.forEach((o) => { o.status = S.cfg.oport[o.id] || 'Aberta'; });
@@ -865,7 +940,7 @@ $('btn-apagar-sim').addEventListener('click', async () => {
   try {
     for (const f of S.faturas) await store.del(f.id);
     await store.delCfg();
-    S.faturas = []; S.cfg = {metas: {}, rev: {}, cat: {}, catLoja: {}, alertas: {}, oport: {}, perfil: {}}; $('confirma').hidden = true; $('jobs').replaceChildren();
+    S.faturas = []; S.cfg = {metas: {}, rev: {}, cat: {}, catLoja: {}, susp: {}, alertas: {}, oport: {}, perfil: {}}; $('confirma').hidden = true; $('jobs').replaceChildren();
     fala('Pronto, apaguei tudo. Quando quiser, é só mandar novas faturas.'); render();
   } catch (e) { erro('Não consegui apagar tudo agora. Tente de novo.'); }
   $('btn-apagar-sim').disabled = false;

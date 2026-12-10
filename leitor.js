@@ -379,16 +379,18 @@
     return out.map(lancGenerico).filter(Boolean);
   }
   // número perto de um rótulo: na mesma linha à direita ou logo abaixo
-  function perto(pages, rotulos, valRe, maxDy = 30) {
+  function perto(pages, rotulos, valRe, maxDy = 30, todos = null) {
     for (const rotulo of [].concat(rotulos)) for (const p of pages) for (const it of p.items) {
       if (!rotulo.test(it.s)) continue;
-      const depois = it.s.slice(it.s.search(rotulo)).match(valRe); if (depois) return depois;
+      if (todos) { const r = perto([{items: p.items.filter((o) => o === it || o.y <= it.y + 4)}], [rotulo], valRe, maxDy); if (r) todos.push(r); }
+      const depois = it.s.slice(it.s.search(rotulo)).match(valRe); if (depois) { if (todos) continue; return depois; }
       const mesma = p.items.filter((o) => o !== it && Math.abs(o.y - it.y) < 4 && o.x > it.x).sort((a, b) => a.x - b.x);
       const abaixo = p.items.filter((o) => o !== it && it.y - o.y >= 4 && it.y - o.y < maxDy && o.x > it.x - 60 && o.x < it.x + 260)
         .sort((a, b) => (Math.round((it.y - a.y) / 4) - Math.round((it.y - b.y) / 4)) || (Math.abs(a.x - it.x) - Math.abs(b.x - it.x)));
+      if (todos) continue;
       for (const o of mesma.concat(abaixo)) { const m = o.s.match(valRe); if (m) return m; }
     }
-    return null;
+    return todos && todos.length ? todos[0] : null;
   }
   const BANCOS = [['Nubank', /nubank|nu pagamentos/i], ['Itaú', /ita[uú] ?unibanco|\bita[uú]\b|ita[uú]card/i], ['Santander', /santander/i], ['Banco do Brasil', /banco do brasil|ourocard/i],
     ['Caixa', /caixa econ[oô]mica|\bcaixa\b/i], ['Inter', /banco inter\b|\binter&co|bancointer/i], ['C6 Bank', /\bc6\b|c6 bank/i], ['XP', /\bxp (investimentos|visa|cart)/i], ['BTG Pactual', /btg/i],
@@ -468,6 +470,17 @@
       juros_rotativo_am: pct(/rotativo/i), juros_parcelamento_am: pct(/parcelamento( de fatura)?/i), encargos_minimo: null,
       limite_total: pn(/limite (total|de cr[eé]dito|do cart[aã]o)/i), limite_usado: pn(/limite (utilizado|usado)/i), parcelas_futuras: pn(/pr[oó]ximas faturas|parcelas futuras|compromet/i),
     };
+    // vários números podem estar perto de "total": fica o que fecha com os lançamentos (e nunca menor que o mínimo)
+    {
+      const c = l.filter((x) => x[4] === 'c').reduce((a, x) => a + x[2], 0), e = l.filter((x) => x[4] === 'e').reduce((a, x) => a + x[2], 0);
+      const pg = resumo.pagamentos != null ? resumo.pagamentos : l.filter((x) => x[4] === 'p').reduce((a, x) => a + x[2], 0);
+      const cand = []; perto(pages, [/total (desta|da|de sua|da sua) fatura(?! anterior)/i, /(?<!valor )total a pagar/i, /valor (total )?da fatura(?! anterior)/i, /valor total(?! (financiado|a pagar:?\s*$))/i, /^total:?$/i], new RegExp(V), 30, cand);
+      const vals = [...new Set(cand.map((m) => num(m[1])))];
+      const fecha = (v) => Math.abs(v - (c - e)) < 1 || Math.abs(v - c) < 1 || (resumo.saldo_anterior != null && Math.abs(v - (resumo.saldo_anterior - pg + c - e)) < 1);
+      const bom = vals.find(fecha);
+      if (bom != null) resumo.total_fatura = bom;
+      if (resumo.total_fatura != null && resumo.minimo != null && resumo.total_fatura < resumo.minimo) resumo.total_fatura = vals.find((v) => v >= resumo.minimo) ?? null;
+    }
     let tc = pn(/total (de |das )?(compras|despesas|lan[cç]amentos)|compras\/d[eé]bitos/i);
     if (tc == null && resumo.total_fatura != null) {
       // sem "total de compras" impresso: usa o total da fatura só se a conta fechar com ele
