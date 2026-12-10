@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Raio-X do Cartão</title>
+<meta name="description" content="Envie a fatura do seu cartão de crédito e o Raio mostra para onde vai o seu dinheiro. A leitura acontece no seu navegador.">
+<link rel="icon" href="raio-mascote-p.webp">
+<style>
+/* VOICE: amigável e direto, como um app de banco digital com um mascote; números claros, sem jargão.
+   IDEA: um extrato de cartão que vira raio-x: o Raio (o cartão de capa vermelha com a lupa) recebe as faturas e devolve o diagnóstico.
+   PICTURE: o próprio Raio grande, ao lado da área de envio; depois, o gráfico de gasto por fatura.
+   COLOUR and TYPE: azul-cartão dominante, dourado do chip como destaque, branco; Figtree 800 nos títulos.
+   LAYOUT: barra do app, envio em primeiro plano, painel em faixas largas; empilha abaixo de 600px. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0f1320);--ink:light-dark(#121726,#eef1f8);--mut:light-dark(#5b6477,#a3acc0);
+  --panel:light-dark(#f4f6fb,#171d2d);--line:light-dark(#e1e5ee,#283149);
+  --blue:light-dark(#2f62d6,#6f9bff);--blue-soft:light-dark(#e8eefc,#1c2747);--gold:#e9c46a;
+  --ok:light-dark(#11845b,#4fd19b);--bad:light-dark(#c8372d,#ff7a6e);--warn:light-dark(#a86a00,#f2b84b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'RX Text',Figtree,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(30px,4.6vw,48px)}h2{font-size:clamp(24px,3vw,32px)}h3{font-size:18px}
+p{margin:0}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(4vw,16px)}
+.band{padding:clamp(28px,4vw,56px) 0}
+.mut{color:var(--mut)}.sm{font-size:14px}.num{font-variant-numeric:tabular-nums}
+.ok{color:var(--ok)}.bad{color:var(--bad)}.warn{color:var(--warn)}
+.bar{position:sticky;top:0;z-index:10;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+.bar .wrap{display:flex;align-items:center;gap:12px;min-height:60px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:8px;font-weight:800;font-size:18px;margin-right:auto}
+.brand img{width:40px;height:auto;display:block;filter:drop-shadow(0 3px 4px rgba(16,38,92,.25))}
+.btn{font:600 15px 'RX Text',Figtree,system-ui,sans-serif;min-height:44px;padding:10px 18px;border-radius:999px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer;display:inline-flex;align-items:center;gap:8px}
+.btn:hover{border-color:var(--mut)}.btn:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+.btn.pri{background:var(--blue);border-color:var(--blue);color:#fff}
+.btn.ghost{border-color:transparent;color:var(--mut)}
+.btn[disabled]{opacity:.5;cursor:default}
+.hero{background:linear-gradient(160deg,var(--blue-soft),var(--bg) 70%)}
+.hero-g{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:clamp(20px,4vw,56px);align-items:center}
+.hero-g .lead{font-size:18px;margin:14px 0 22px;max-width:36em}
+.drop{position:relative;display:grid;justify-items:center;gap:6px;text-align:center;cursor:pointer;padding:28px 22px 22px;border-radius:26px;
+  border:2px dashed color-mix(in srgb,var(--blue) 45%,var(--line));background:color-mix(in srgb,var(--bg) 88%,var(--blue-soft));
+  transition:border-color .2s,background-color .2s,transform .2s,box-shadow .2s}
+.drop > *{pointer-events:none}
+.drop input{position:absolute;inset:0;width:1px;height:1px;opacity:0}
+.drop:hover{border-color:var(--blue);background:var(--blue-soft)}
+.drop:focus-within{outline:3px solid var(--gold);outline-offset:3px}
+.drop.over{border-style:solid;border-color:var(--blue);background:var(--blue-soft);transform:scale(1.015);box-shadow:0 18px 40px -20px color-mix(in srgb,var(--blue) 70%,transparent)}
+.drop.busy{cursor:progress;opacity:.75}
+.drop-ic{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;background:var(--blue);color:#fff;margin-bottom:6px;box-shadow:0 10px 22px -10px var(--blue);transition:transform .2s}
+.drop-ic svg{width:32px;height:32px}
+.drop.over .drop-ic{transform:translateY(-4px) rotate(-6deg)}
+.drop-t{font-size:19px;font-weight:800;line-height:1.25}
+.drop-s{font-size:15px;color:var(--mut)}
+.drop .t-over,.drop.over .t-idle,.drop .t-touch{display:none}
+.drop.over .t-over{display:inline}
+@media (hover:none){.drop .t-idle{display:none}.drop .t-touch{display:inline}.drop.over .t-touch{display:none}}
+.drop .btn{margin-top:10px;min-height:48px;padding:12px 24px;font-size:16px;box-shadow:0 8px 18px -10px var(--blue)}
+.drop .btn svg{width:18px;height:18px}
+.drop-chips{display:flex;flex-wrap:wrap;justify-content:center;gap:6px;margin-top:12px}
+.drop-chips span{font-size:13px;padding:4px 10px;border-radius:99px;background:var(--bg);border:1px solid var(--line);color:var(--mut)}
+.drop-chips span b{color:var(--ink);font-weight:700}
+.raio-big{display:flex;flex-direction:column;align-items:center;gap:6px}
+.mascote{position:relative;width:min(320px,70vw)}
+.m-img{display:block;width:100%;height:auto;position:relative;z-index:1;transform-origin:50% 90%;filter:drop-shadow(0 18px 22px rgba(16,38,92,.3))}
+.m-sombra{position:absolute;left:18%;right:10%;bottom:-4px;height:18px;border-radius:50%;background:rgba(16,38,92,.25);filter:blur(6px)}
+.m-brilho{position:absolute;z-index:2;left:28.3%;top:40.5%;width:18%;aspect-ratio:1;border-radius:50%;pointer-events:none;background:linear-gradient(120deg,transparent 35%,rgba(255,255,255,.9) 48%,transparent 60%);background-size:260% 100%;background-position:120% 0;mix-blend-mode:screen}
+.m-star{position:absolute;z-index:2;width:16px;height:16px;background:#ffe27a;clip-path:polygon(50% 0,61% 39%,100% 50%,61% 61%,50% 100%,39% 61%,0 50%,39% 39%)}
+.m-star.s1{top:4%;left:4%;width:18px;height:18px}.m-star.s2{top:-2%;right:12%;width:12px;height:12px;background:#9ec1f0}
+.m-star.s3{top:38%;right:-4%;width:20px;height:20px}.m-star.s4{bottom:22%;left:-5%;width:12px;height:12px;background:#9ec1f0}
+.m-mini{width:84px;height:auto;flex:none;filter:drop-shadow(0 8px 10px rgba(16,38,92,.25))}
+.bubble{background:var(--bg);border:1.5px solid var(--line);border-radius:20px 20px 20px 6px;padding:12px 16px;max-width:340px;font-size:15px;box-shadow:0 6px 20px -12px rgba(0,0,0,.3)}
+@media (prefers-reduced-motion:no-preference){
+  .m-img{animation:mfloat 3.6s ease-in-out infinite}
+  .m-brilho{animation:mfloat 3.6s ease-in-out infinite,mglint 3.6s ease-in-out infinite}
+  .m-sombra{animation:msombra 3.6s ease-in-out infinite}
+  .m-star{animation:mtwinkle 2.4s ease-in-out infinite}.m-star.s2{animation-delay:-.6s}.m-star.s3{animation-delay:-1.2s}.m-star.s4{animation-delay:-1.8s}
+  .mascote:hover .m-img{animation:mwiggle .6s ease-in-out 2}
+  .m-mini{animation:bob 3s ease-in-out infinite;transform-origin:50% 90%}
+}
+@keyframes mfloat{0%,100%{transform:translateY(0) rotate(-1.5deg)}50%{transform:translateY(-14px) rotate(1.5deg)}}
+@keyframes msombra{0%,100%{transform:scaleX(1);opacity:1}50%{transform:scaleX(.82);opacity:.6}}
+@keyframes mglint{0%,62%{background-position:120% 0}82%,100%{background-position:-60% 0}}
+@keyframes mtwinkle{0%,100%{transform:scale(.4) rotate(0);opacity:0}50%{transform:scale(1) rotate(45deg);opacity:1}}
+@keyframes mwiggle{0%,100%{transform:rotate(0)}25%{transform:rotate(-6deg)}75%{transform:rotate(6deg)}}
+@keyframes bob{0%,100%{transform:translateY(0) rotate(0)}50%{transform:translateY(-8px) rotate(-3deg)}}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:14px;margin-top:22px}
+.steps li{list-style:none;background:var(--panel);border-radius:16px;padding:14px 16px;font-size:14px}
+.steps b{display:block;font-size:15px;margin-bottom:2px}
+ol.steps{padding:0;margin:22px 0 0}
+.priv{margin-top:14px;font-size:14px;color:var(--mut)}
+.outro{margin-top:12px;background:#fff;border-radius:18px;padding:12px 16px;box-shadow:var(--float,0 6px 18px -12px rgba(16,38,92,.35));font-size:14px}
+.outro summary{cursor:pointer;font-weight:700;color:var(--ink)}
+.outro p{margin:10px 0 0;color:var(--mut)}
+.outro .k-lab{display:block;margin-top:12px;font-weight:700}
+.outro input[type=password]{width:100%;margin-top:6px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);font:inherit}
+.outro .k-chk{display:flex;gap:8px;align-items:center;margin-top:8px;color:var(--mut)}
+.jobs{display:flex;flex-direction:column;gap:8px;margin-top:16px}
+.jobs-h{display:grid;gap:6px;margin-bottom:4px}
+.jobs-h .tx{display:flex;justify-content:space-between;gap:10px;font-size:14px;font-weight:700}
+.jobs-h .bar{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.jobs-h .bar i{display:block;height:100%;width:0;border-radius:99px;background:var(--blue);transition:width .4s}
+.job{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 12px;border-radius:16px;background:var(--panel);font-size:14px;border:1px solid transparent}
+.job .ic{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--bg);color:var(--mut);font:800 10px 'RX Text',Figtree,system-ui,sans-serif;letter-spacing:.04em;border:1px solid var(--line)}
+.job .nm-w{display:grid;min-width:0}
+.job .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.job .est{font-size:13px;color:var(--mut);overflow:hidden;text-overflow:ellipsis}
+.job .badge{font-size:12px;font-weight:700;padding:3px 10px;border-radius:99px;background:var(--bg);color:var(--mut);white-space:nowrap}
+.job .badge::after{content:'Na fila'}
+.job.run{border-color:var(--gold)}.job.run .badge{color:var(--warn)}.job.run .badge::after{content:'Lendo…'}
+.job.done .ic{background:var(--ok);color:#fff;border-color:var(--ok)}.job.done .badge{color:var(--ok)}.job.done .badge::after{content:'Pronta'}
+.job.err .ic{background:var(--bad);color:#fff;border-color:var(--bad)}.job.err .badge{color:var(--bad)}.job.err .badge::after{content:'Erro'}
+@media (prefers-reduced-motion:no-preference){.job.run .ic{animation:pulse 1.2s ease-in-out infinite}}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(.9)}}
+.finding{display:grid;grid-template-columns:auto minmax(0,1fr);gap:18px;align-items:center}
+.finding svg{width:84px;height:auto}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px;margin-top:22px}
+.kpi{background:var(--panel);border-radius:18px;padding:16px 18px}
+.kpi .v{font-size:clamp(24px,2.8vw,30px);font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi .l{font-size:14px;color:var(--mut)}
+.card{background:var(--panel);border-radius:22px;padding:clamp(16px,2.4vw,26px)}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.sec-h{display:flex;flex-direction:column;gap:6px;margin-bottom:16px}
+.fig{position:relative;height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.axis{fill:var(--mut);font-size:12px}
+.tip{position:absolute;pointer-events:none;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:6px 10px;font-size:13px;box-shadow:0 8px 24px -10px rgba(0,0,0,.35);white-space:nowrap}
+.rows{display:flex;flex-direction:column;gap:12px}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 10px;font-size:14px}
+.row .t{grid-column:1/-1;height:9px;border-radius:99px;background:var(--line);overflow:hidden}
+.row .t i{display:block;height:100%;border-radius:99px;background:var(--blue)}
+.row .t i.m{background:var(--mut);opacity:.55}
+.row .n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .x{grid-column:1/-1;color:var(--mut);font-size:13px}
+.subs{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:10px}
+.sub{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.av{grid-row:span 2;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-weight:800;font-size:13px;color:#fff;background:var(--blue)}
+.sub .n{font-weight:600;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub .p{font-size:14px;font-variant-numeric:tabular-nums}.sub .p small{color:var(--mut)}
+.rv{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;background:var(--bg);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.rv .acts{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap}
+.rv .btn{min-height:38px;padding:6px 14px;font-size:14px}
+.btn.y{border-color:var(--bad);color:var(--bad)}.btn.no{border-color:var(--ok);color:var(--ok)}
+.prog{height:8px;border-radius:99px;background:var(--line);overflow:hidden;margin:8px 0 14px}.prog i{display:block;height:100%;background:var(--ok)}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;color:var(--mut);font-weight:600;border-bottom:1px solid var(--line);padding:8px;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:8px;vertical-align:middle}
+td.r,th.r{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.scroll{overflow-x:auto}
+.metain{font:500 16px 'RX Text',Figtree,system-ui,sans-serif;width:110px;min-height:40px;padding:6px 10px;border-radius:10px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);text-align:right}
+.metain.own{border-color:var(--blue)}
+.st{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:99px;border:1.5px solid currentColor;white-space:nowrap}
+.filters{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+.filters input,.filters select,td select{font:16px 'RX Text',Figtree,system-ui,sans-serif;min-height:42px;padding:6px 12px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink)}
+td select{font-size:14px;min-height:36px;max-width:190px}
+.imp{font:600 13px 'RX Text',Figtree,system-ui,sans-serif;padding:5px 10px;border-radius:99px;border:1.5px solid var(--line);background:var(--bg);color:var(--mut);cursor:pointer;min-height:34px}
+.imp.on{color:var(--bad);border-color:var(--bad)}
+.note{font-size:14px;color:var(--mut);margin-top:10px}
+.err-box{background:color-mix(in srgb,var(--bad) 12%,var(--bg));border:1px solid var(--bad);border-radius:14px;padding:12px 16px;font-size:15px;margin-top:14px}
+footer{border-top:1px solid var(--line);color:var(--mut);font-size:14px}
+footer li{margin:4px 0}
+[hidden]{display:none!important}
+@media(max-width:600px){
+  .hero-g{grid-template-columns:1fr}.raio-big{order:-1}.mascote{width:200px}
+  .finding{grid-template-columns:1fr}.finding .m-mini{width:64px}
+  .fig{height:240px}
+  table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}
+}
+
+/* ---- visual céu (igual ao painel): céu azul, títulos condensados, cartões brancos, magenta e verde neon ---- */
+@font-face{font-family:'RX Display';src:url(anton.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'RX Text';src:url(it400.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'RX Text';src:url(it700.woff2) format('woff2');font-weight:600 800;font-display:swap}
+:root,:root[data-theme=dark]{color-scheme:light;--bg:#ffffff;--ink:#0b0b0f;--mut:#5b6274;--panel:#f5f8fd;--line:rgba(11,11,15,.1);
+  --blue:#2f62d6;--blue-soft:#e6eefb;--ok:#13a14a;--bad:#e5484d;--warn:#b7791f;--pink:#ff2fc8;--neon:#2fe06f;
+  --float:0 22px 44px -22px rgba(16,38,92,.5),0 2px 6px rgba(16,38,92,.08);--glow:0 0 0 3px #c9f9b6,0 0 26px rgba(110,255,120,.5)}
+body{font-family:'RX Text','Inter Tight',system-ui,-apple-system,'Segoe UI',sans-serif;
+  background:radial-gradient(40% 4% at 12% 3%,rgba(255,255,255,.75),transparent 72%),radial-gradient(34% 3% at 80% 6%,rgba(255,255,255,.6),transparent 72%),
+  radial-gradient(46% 4% at 88% 22%,rgba(255,255,255,.45),transparent 72%),radial-gradient(40% 4% at 6% 40%,rgba(255,255,255,.5),transparent 72%),
+  radial-gradient(50% 4% at 70% 60%,rgba(255,255,255,.45),transparent 72%),radial-gradient(44% 4% at 20% 80%,rgba(255,255,255,.5),transparent 72%),
+  linear-gradient(180deg,#4a82d2 0%,#7eaee8 30%,#c9dcf4 100%);background-attachment:scroll;min-height:100vh}
+h1,h2{font-family:'RX Display',Impact,'Arial Narrow Bold',sans-serif;font-weight:400;text-transform:uppercase;line-height:1;letter-spacing:-.005em}
+h1{font-size:clamp(40px,6.4vw,76px)} h2{font-size:clamp(30px,4vw,48px)}
+.hero{background:transparent} .hero h1{color:var(--ink)} .hero .lead{color:#fff!important;text-shadow:0 1px 10px rgba(16,38,92,.25)}
+.bar{background:rgba(255,255,255,.82)}
+.band > .wrap > .sec-h h2,#painel .band > .wrap > .sec-h h2{color:#fff;text-shadow:0 2px 16px rgba(16,38,92,.25)}
+.band > .wrap > .sec-h .mut{color:rgba(255,255,255,.92)}
+.eyebrow{display:inline-flex;align-self:flex-start;background:var(--pink);color:#fff;border-radius:99px;padding:4px 12px;font-size:11px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;margin-bottom:8px}
+.sec-h{display:flex;flex-direction:column;gap:6px;margin-bottom:14px}
+.card,.kpi,.drop{background:#fff!important;border:none;border-radius:26px;box-shadow:var(--float)}
+.drop{border:2px dashed rgba(47,98,214,.45)!important}
+.kpi .v,.f1-nota .nota-v,.sim-card .v{font-family:'RX Display',Impact,sans-serif;font-weight:400}
+.btn{background:var(--ink);color:#fff;border-color:var(--ink);font-weight:700}
+.btn:hover{background:#2a2a33;border-color:#2a2a33}
+.btn.pri{background:var(--ink);border-color:var(--ink)}
+.drop-ic{background:var(--pink)!important;box-shadow:0 10px 22px -10px var(--pink)!important}
+.btn.ghost{background:transparent;color:var(--mut);border-color:transparent}
+.btn.y{background:var(--pink);border-color:var(--pink);color:#fff}.btn.no{background:var(--ink);border-color:var(--ink);color:#fff}
+.btn.sel{background:var(--pink);border-color:var(--pink);color:#fff}
+.bubble{border:none;box-shadow:var(--float)}
+.finding h2{color:var(--ink)}
+.st{border:none!important;font-weight:700;padding:3px 10px}
+.st.ok{background:#dcfce7;color:#0f7a37}.st.warn{background:#fff3d6;color:#8a5a00}.st.bad{background:#ffe1ea;color:#b4123b}.st.mut{background:#eef1f6;color:#5b6274}
+/* fase 1 */
+.f1-hoje{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+.f1-kpi{text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:4px;transition:transform .2s}
+.f1-kpi:hover{transform:translateY(-3px)} .f1-kpi:first-child{box-shadow:var(--glow),var(--float)}
+.f1-kpi .v.mut{font-size:24px}
+.f1-nota-wrap{display:grid;grid-template-columns:160px minmax(0,1fr);gap:24px;align-items:center}
+@media (max-width:640px){.f1-nota-wrap{grid-template-columns:1fr}}
+.f1-nota{display:flex;flex-direction:column;align-items:center;justify-content:center;width:150px;height:150px;border-radius:50%;background:#f5f8fd;box-shadow:inset 0 0 0 10px #eef3fb}
+.f1-nota .nota-v{font-size:56px;line-height:1}
+.fatores{display:flex;flex-direction:column;gap:10px}
+.fat-top{display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.fat-tr{height:8px;border-radius:99px;background:#e8edf5;overflow:hidden;margin:4px 0 2px}.fat-tr i{display:block;height:100%;border-radius:99px}
+.fat.off{opacity:.6}
+.sim-ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;align-items:end;margin-bottom:14px}
+.sim-ctl label{display:flex;flex-direction:column;gap:6px}
+.sim-ctl select,.sim-ctl .metain{width:100%;font:16px 'RX Text',system-ui,sans-serif;min-height:42px;padding:6px 12px;border-radius:12px;border:1.5px solid var(--line);background:#fff;color:var(--ink);text-align:left}
+.quick{display:flex;flex-wrap:wrap;gap:6px}
+.sim-res{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin-bottom:12px}
+.sim-card{background:#f5f8fd;border-radius:20px;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.sim-card.ok{box-shadow:var(--glow)}.sim-card.bad .v{color:var(--bad)}.sim-card.ok .v{color:var(--ok)}
+.sim-card .l{font-size:13px;color:var(--mut)}.sim-card .v{font-size:30px}
+.veredito{display:flex;flex-direction:column;gap:4px;border-radius:18px;padding:14px 16px;background:#eef1f6;margin-bottom:12px}
+.veredito b{font-family:'RX Display',Impact,sans-serif;font-weight:400;font-size:26px;text-transform:uppercase}
+.veredito.ok{background:#dcfce7}.veredito.warn{background:#fff3d6}.veredito.bad{background:#ffe1ea}
+.row .t{display:flex}.row .t i.m{background:#c3d0e4;opacity:1;border-radius:99px 0 0 99px}
+.g-form{display:flex;flex-direction:column;gap:14px}.g-campo{display:flex;flex-direction:column;gap:4px}.g-campo .metain{width:100%;max-width:240px;text-align:left}
+.g-conta{display:flex;flex-direction:column}
+.g-linha{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-bottom:1px solid var(--line);font-size:14px}
+.g-linha.sub{color:var(--mut)}.g-linha.tot{font-weight:700;border-bottom:none;font-size:16px}.g-linha.tot b{font-family:'RX Display',Impact,sans-serif;font-weight:400;font-size:26px}
+.g-linha.ok b{color:var(--ok)}.g-linha.bad b{color:var(--bad)}
+.checks{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:8px 18px}
+.chk{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14px}
+.filtro{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}.filtro .btn{background:#fff;color:var(--ink);border-color:var(--line)}.filtro .btn.sel{background:var(--ink);color:#fff;border-color:var(--ink)}
+.al-lista{display:flex;flex-direction:column;gap:12px}
+.al-card{background:#f5f8fd;border-radius:20px;padding:16px 18px;display:flex;flex-direction:column;gap:8px}
+.al-card.feita{box-shadow:var(--glow)}.al-card.off{opacity:.55}
+.al-card .tags{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.al-head{display:flex;justify-content:space-between;gap:12px;align-items:baseline}.al-head h3{font-size:16px}
+.al-head b{font-family:'RX Display',Impact,sans-serif;font-weight:400;font-size:22px;white-space:nowrap}
+.ev{margin:0;padding-left:18px;font-size:13px;color:var(--mut)}
+.al-card .acts{display:flex;flex-wrap:wrap;gap:8px}.al-card .acts .btn{min-height:38px;padding:6px 14px;font-size:14px}
+.texto{display:flex;flex-direction:column;gap:6px;align-items:flex-start;background:#fff;border-radius:14px;padding:12px 14px}
+.op-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+.op-foot select{font:15px 'RX Text',system-ui,sans-serif;min-height:40px;padding:6px 10px;border-radius:12px;border:1.5px solid var(--line);background:#fff}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+<symbol id="raio" viewBox="0 0 120 130">
+  <ellipse cx="60" cy="124" rx="30" ry="4" style="fill:var(--ink);opacity:.12"/>
+  <path d="M47 92 L43 116 M73 92 L77 116" style="fill:none;stroke:var(--ink);stroke-width:4;stroke-linecap:round"/>
+  <path d="M36 118 H47 M73 118 H84" style="fill:none;stroke:var(--ink);stroke-width:6;stroke-linecap:round"/>
+  <path d="M15 62 Q4 56 6 38" style="fill:none;stroke:var(--ink);stroke-width:4;stroke-linecap:round"/>
+  <circle cx="6" cy="35" r="5" style="fill:var(--ink)"/>
+  <path d="M105 62 Q116 70 112 84" style="fill:none;stroke:var(--ink);stroke-width:4;stroke-linecap:round"/>
+  <circle cx="112" cy="87" r="5" style="fill:var(--ink)"/>
+  <g transform="rotate(-4 60 60)">
+    <rect x="12" y="28" width="96" height="66" rx="12" style="fill:var(--blue)"/>
+    <path d="M22 35 H58" style="stroke:#fff;stroke-opacity:.35;stroke-width:3;stroke-linecap:round"/>
+    <rect x="22" y="44" width="18" height="14" rx="3" style="fill:#E9C46A"/>
+    <path d="M22 51 H40 M31 44 V58" style="stroke:#B8892F;stroke-width:1.2"/>
+    <circle cx="65" cy="52" r="9" style="fill:#fff"/><circle cx="87" cy="52" r="9" style="fill:#fff"/>
+    <circle cx="67" cy="54" r="4.2" style="fill:#1F1F24"/><circle cx="89" cy="54" r="4.2" style="fill:#1F1F24"/>
+    <circle cx="68.5" cy="52.3" r="1.4" style="fill:#fff"/><circle cx="90.5" cy="52.3" r="1.4" style="fill:#fff"/>
+    <ellipse cx="58" cy="67" rx="5" ry="3" style="fill:#FF8FA3;opacity:.6"/><ellipse cx="95" cy="67" rx="5" ry="3" style="fill:#FF8FA3;opacity:.6"/>
+    <path d="M68 66 Q77 75 86 66" style="fill:none;stroke:#1F1F24;stroke-width:3;stroke-linecap:round"/>
+    <g style="fill:#fff;opacity:.75"><circle cx="24" cy="84" r="1.6"/><circle cx="29" cy="84" r="1.6"/><circle cx="34" cy="84" r="1.6"/><circle cx="39" cy="84" r="1.6"/><circle cx="48" cy="84" r="1.6"/><circle cx="53" cy="84" r="1.6"/><circle cx="58" cy="84" r="1.6"/><circle cx="63" cy="84" r="1.6"/></g>
+    <path d="M86 84 H98" style="stroke:#fff;stroke-opacity:.75;stroke-width:3;stroke-linecap:round"/>
+  </g>
+</symbol>
+</svg>
+
+<header class="bar"><div class="wrap">
+  <div class="brand"><img src="raio-mascote-p.webp" alt="">Raio-X do Cartão</div>
+  <button class="btn pri" id="btn-enviar" type="button">Enviar faturas</button>
+</div></header>
+
+<main>
+<section class="band hero"><div class="wrap hero-g">
+  <div>
+    <h1 id="hero-title">Mande suas faturas. O Raio mostra para onde vai o seu dinheiro.</h1>
+    <p class="lead mut">Envie os PDFs das faturas do cartão de crédito. Em poucos minutos você vê seu mês típico, todas as assinaturas, as compras por impulso e quanto dá para guardar.</p>
+    <label class="drop" id="drop">
+      <input type="file" id="arquivos" accept="application/pdf,.pdf,.csv,.ofx,.qfx,text/csv" multiple>
+      <span class="drop-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 18v-6"/><path d="m9 15 3-3 3 3"/></svg></span>
+      <span class="drop-t"><span class="t-idle">Arraste suas faturas para cá</span><span class="t-touch">Envie suas faturas</span><span class="t-over">Solte para o Raio ler</span></span>
+      <span class="drop-s">Pode mandar várias de uma vez, de bancos diferentes.</span>
+      <span class="btn pri" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>Escolher faturas</span>
+      <span class="drop-chips"><span><b>PDF</b>, <b>CSV</b> ou <b>OFX</b> de qualquer banco</span><span>PDF com senha também</span><span>Até <b>12 meses</b> mostra as assinaturas anuais</span></span>
+    </label>
+    <p class="priv">Sua fatura é lida aqui mesmo, no seu navegador, e não é enviada para nenhum servidor. Nem quem criou o Raio vê seus dados. A análise fica guardada só neste navegador, e você pode apagar tudo quando quiser.</p>
+    <details class="outro">
+      <summary>Não conseguiu ler sua fatura?</summary>
+      <p>O Raio lê a fatura em PDF de qualquer banco, procurando cada linha com data, descrição e valor. Se a fatura for uma foto ou um PDF escaneado (só imagem, sem texto), ele não consegue ler.</p>
+      <p>Nesse caso, baixe a fatura em <b>CSV</b> ou <b>OFX</b> no app do banco (às vezes aparece como "exportar" ou "Excel") e envie aqui.</p>
+      <p>Se a leitura vier incompleta, o Raio pode usar a <b>sua</b> chave da Anthropic (o Claude) para ler o PDF. Cada leitura é cobrada na sua conta Anthropic, e o texto da fatura vai direto do seu navegador para a Anthropic.</p>
+      <label class="k-lab" for="chave">Sua chave da Anthropic (opcional)</label>
+      <input id="chave" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-...">
+      <label class="k-chk"><input type="checkbox" id="chave-lembrar"> Lembrar neste navegador</label>
+    </details>
+    <p class="note" id="modo" hidden>Sua análise está guardada só neste navegador. Se abrir em outro aparelho, envie as faturas de novo.</p>
+    <div class="err-box" id="erro" hidden></div>
+    <div class="jobs" id="jobs"></div>
+  </div>
+  <div class="raio-big">
+    <div class="bubble" id="raio-fala">Oi, eu sou o Raio! Me mande suas faturas que eu leio tudo para você.</div>
+    <div class="mascote">
+      <span class="m-sombra" aria-hidden="true"></span>
+      <img class="m-img" src="raio-mascote.webp" alt="Raio, o mascote: um cartão de crédito de capa vermelha conferindo a fatura com uma lupa e fazendo joinha">
+      <span class="m-brilho" aria-hidden="true"></span>
+      <i class="m-star s1" aria-hidden="true"></i><i class="m-star s2" aria-hidden="true"></i><i class="m-star s3" aria-hidden="true"></i><i class="m-star s4" aria-hidden="true"></i>
+    </div>
+  </div>
+</div>
+<div class="wrap" id="como">
+  <ol class="steps">
+    <li><b>1. Baixe as faturas</b>No app ou site do banco, vá em Cartão › Faturas e baixe o PDF de cada mês.</li>
+    <li><b>2. Envie aqui</b>Pode mandar várias de uma vez, de bancos e cartões diferentes.</li>
+    <li><b>3. Confira</b>O Raio soma os lançamentos e compara com o total de cada fatura.</li>
+    <li><b>4. Ajuste</b>Troque categorias, revise compras por impulso e defina suas metas.</li>
+  </ol>
+</div>
+</section>
+
+<div id="painel" hidden>
+<section class="band"><div class="wrap">
+  <div class="finding">
+    <img class="m-mini" src="raio-mascote-p.webp" alt="">
+    <div><h2 id="achado"></h2><p class="mut" id="achado-sub" style="margin-top:8px"></p></div>
+  </div>
+  <div class="kpis" id="kpis"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <div class="sec-h"><span class="eyebrow">Seu cartão hoje</span><h2>O que importa agora</h2></div>
+  <div class="kpis f1-hoje" id="f1-hoje"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <div class="card">
+    <div class="sec-h"><h3>Quanto saiu em cada fatura</h3><p class="sm mut" id="mes-sub"></p></div>
+    <div class="fig" id="fig-mes"><svg role="img" aria-label="Gasto por mês da fatura"></svg></div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap g2">
+  <div class="card"><div class="sec-h"><h3>Para onde vai o dinheiro</h3><p class="sm mut">Compras por categoria. Em azul, o que é escolha e dá para cortar.</p></div><div class="rows" id="cats"></div></div>
+  <div class="card"><div class="sec-h"><h3>Suas assinaturas</h3><p class="sm mut" id="subs-sub"></p></div><div class="subs" id="subs"></div></div>
+</div></section>
+
+<section class="band" id="f1-saude" style="padding-top:0"><div class="wrap">
+  <div class="sec-h"><span class="eyebrow">Saúde do cartão</span><h2>Você paga a fatura, ou ela cobra de você?</h2>
+    <p class="sm mut">O que cada fatura pediu, quanto foi pago e quanto custaria ficar no mínimo. O pagamento aparece na fatura seguinte do mesmo cartão.</p></div>
+  <p class="note" id="f1-sem-resumo" hidden>Algumas faturas foram lidas antes desta versão e não têm mínimo, pagamento e taxas. Envie essas faturas de novo para completar a saúde do cartão.</p>
+  <div class="card f1-nota-card"><div class="f1-nota-wrap"><div class="f1-nota" id="f1-nota"></div><div><h3>Nota de saúde do cartão</h3><p class="sm mut" style="margin:4px 0 12px">De 0 a 100, com seis fatores de peso fixo. É um retrato do seu uso do cartão, não um score de crédito.</p><div class="fatores" id="f1-fatores"></div></div></div></div>
+  <div class="card" style="margin-top:16px"><div class="sec-h"><h3>E se eu pagar só o mínimo?</h3><p class="sm mut">O resto passa um mês no rotativo e depois é parcelado, com as taxas da própria fatura e o teto legal de 100% de encargos.</p></div><div id="f1-sim"></div></div>
+  <div class="g2" style="margin-top:16px">
+    <div class="card"><div class="sec-h"><h3>Fatura a fatura</h3><p class="sm mut">A última coluna mostra os juros de um mês se você pagasse só o mínimo.</p></div>
+      <div class="scroll" style="max-height:420px;overflow:auto"><table class="stack"><thead><tr><th>Fatura</th><th>Cartão</th><th class="r">Total</th><th class="r">Mínimo</th><th class="r">Pago</th><th>Situação</th><th class="r">Só o mínimo custaria</th></tr></thead><tbody id="f1-faturas"></tbody></table></div></div>
+    <div class="card"><div class="sec-h"><h3>Parcelas que já vão cair</h3><p class="sm mut" id="f1-parc-sub"></p></div><div class="rows" id="f1-parc"></div></div>
+  </div>
+</div></section>
+
+<section class="band" id="f1-gastar" style="padding-top:0"><div class="wrap">
+  <div class="sec-h"><span class="eyebrow">Antes de comprar</span><h2>Quanto posso gastar?</h2>
+    <p class="sm mut">A conta parte da sua renda e tira o que já está comprometido. Os valores ficam salvos só para você.</p></div>
+  <div class="g2"><div class="card g-form" id="f1-gform"></div><div class="card g-conta" id="f1-gconta"></div></div>
+  <div class="card" style="margin-top:16px"><div class="sec-h"><h3>Posso comprar?</h3><p class="sm mut">Digite a compra e veja quanto ela pesa nas próximas faturas.</p></div><div id="f1-compra"></div></div>
+</div></section>
+
+<section class="band" id="f1-auditoria" style="padding-top:0"><div class="wrap">
+  <div class="sec-h"><span class="eyebrow">Auditoria da fatura</span><h2>O Raio conferiu suas faturas</h2><p class="sm mut" id="f1-aud-sub"></p></div>
+  <div class="card"><div class="checks" id="f1-checks"></div></div>
+  <div class="card" style="margin-top:16px">
+    <div class="filtro" id="f1-alfiltro" role="group" aria-label="Filtrar alertas"><button type="button" class="btn sel" data-f="Novos">Novos</button><button type="button" class="btn" data-f="Vou contestar">Contestando</button><button type="button" class="btn" data-f="Todos">Todos</button></div>
+    <div class="al-lista" id="f1-alertas"></div>
+  </div>
+</div></section>
+
+<section class="band" id="f1-oport" style="padding-top:0"><div class="wrap">
+  <div class="sec-h"><span class="eyebrow">Central de oportunidades</span><h2>Onde dá para economizar</h2><p class="sm mut">Marque o andamento: a economia realizada só conta o que você resolveu.</p></div>
+  <div class="kpis" style="margin:0 0 16px"><div class="kpi"><div class="l">Potencial</div><div class="v ok" id="f1-op-pot"></div><div class="l" id="f1-op-sub"></div></div></div>
+  <div class="al-lista" id="f1-ops"></div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <div class="card">
+    <div class="sec-h"><h2>Metas por categoria</h2><p class="sm mut">Mês típico é a mediana do seu gasto na categoria, sem compras de R$ 3 mil ou mais. A meta sugerida para o que é escolha é o seu mês bom: em 1 a cada 4 meses você gastou isso ou menos. Digite a sua própria meta para trocar.</p></div>
+    <div class="kpis" style="margin:0 0 16px"><div class="kpi" style="background:var(--bg)"><div class="l">Economia com as metas</div><div class="v ok" id="eco-ano"></div><div class="l" id="eco-mes"></div></div></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Categoria</th><th class="r">Mês típico</th><th class="r">Mês bom</th><th class="r">Sua meta</th><th class="r">Último mês</th><th>Situação</th><th class="r">Economia/mês</th></tr></thead><tbody id="metas"></tbody></table></div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap g2">
+  <div class="card">
+    <div class="sec-h"><h3>Foi impulso ou foi planejado?</h3><p class="sm mut" id="imp-sub"></p></div>
+    <div class="prog"><i id="imp-prog"></i></div>
+    <div class="rows" id="revisar"></div>
+  </div>
+  <div class="card">
+    <div class="sec-h"><h3>Sinais de impulso</h3><p class="sm mut">Compras de escolha abaixo de R$ 3 mil. O que você marcar como planejado sai da conta.</p></div>
+    <div class="rows" id="sinais"></div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <div class="card">
+    <div class="sec-h"><h3>Todas as compras</h3><p class="sm mut">Troque a categoria ou marque impulso; o painel se atualiza na hora.</p></div>
+    <div class="filters">
+      <input type="search" id="busca" placeholder="Buscar estabelecimento" aria-label="Buscar estabelecimento">
+      <select id="f-cat" aria-label="Categoria"></select>
+      <select id="f-mes" aria-label="Mês"></select>
+      <span class="sm mut" id="tx-count" style="align-self:center"></span>
+    </div>
+    <div class="scroll" style="max-height:560px;overflow:auto"><table class="stack"><thead><tr><th>Fatura</th><th>Data</th><th>Estabelecimento</th><th class="r">Valor</th><th>Categoria</th><th>Impulso</th></tr></thead><tbody id="tx"></tbody></table></div>
+  </div>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="wrap">
+  <div class="card">
+    <div class="sec-h"><h3>Suas faturas</h3><p class="sm mut">O Raio soma os lançamentos de cada fatura e compara com o total impresso pelo banco.</p></div>
+    <div class="scroll"><table class="stack"><thead><tr><th>Fatura</th><th>Cartão</th><th class="r">Lançamentos</th><th class="r">Total do banco</th><th class="r">Soma do Raio</th><th>Conferência</th><th></th></tr></thead><tbody id="faturas"></tbody></table></div>
+    <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">
+      <button class="btn" id="btn-mais" type="button">Enviar mais faturas</button>
+      <button class="btn ghost" id="btn-apagar" type="button">Apagar todos os meus dados</button>
+    </div>
+    <div id="confirma" class="err-box" hidden>
+      Isso apaga todas as suas faturas, metas e revisões deste app. Não dá para desfazer.
+      <div style="margin-top:10px;display:flex;gap:10px;flex-wrap:wrap"><button class="btn y" id="btn-apagar-sim" type="button">Apagar tudo</button><button class="btn" id="btn-apagar-nao" type="button">Cancelar</button></div>
+    </div>
+  </div>
+</div></section>
+</div>
+</main>
+
+<footer class="band"><div class="wrap">
+  <ul style="padding-left:18px;margin:0">
+    <li>O Raio lê a fatura no seu navegador: PDF, CSV ou OFX de qualquer banco, sem enviar o arquivo para lugar nenhum. Só se você colocar a sua chave da Anthropic, o texto de um PDF que ele não conseguiu ler sozinho vai direto para a Anthropic.</li>
+    <li>Fica salvo só o que aparece aqui (lançamentos, metas e revisões), e só neste navegador. Você pode apagar tudo a qualquer momento. O Raio nunca pede senha do banco nem número completo do cartão.</li>
+    <li>Os números são um diagnóstico, não orientação financeira. Confira sempre com a fatura original.</li>
+  </ul>
+</div></footer>
+
+<script src="pdf.min.js"></script>
+<script src="leitor.js?v=3"></script>
+<script src="app.js?v=3"></script>
+</body>
+</html>
