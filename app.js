@@ -254,7 +254,7 @@ function analisar() {
     if (r[4] === 'p') return;
     const id = `${f.id}~${i}`;
     tx.push({id, fid: f.id, mes: f.mes, dia: r[0], nome: r[1], valor: r[4] === 'e' ? -r[2] : r[2], parcela: r[3], tipo: r[4],
-      cat: S.cfg.cat[id] || (r[4] === 'c' && (S.cfg.catLoja || {})[lojaKey(r[1])]) || catAtual(r), catOrig: catAtual(r), assin: r[6], cartao: `${f.banco}${f.final ? ' ' + f.final : ''}`});
+      cat: S.cfg.cat[id] || (r[4] === 'c' && lojaRegra(r)) || catAtual(r), catOrig: catAtual(r), assin: r[6], cartao: `${f.banco}${f.final ? ' ' + f.final : ''}`});
   });
   const compras = tx.filter((t) => t.tipo === 'c');
   const meses = [...new Set(S.faturas.map((f) => f.mes).filter((m) => m !== 'sem-data'))].sort();
@@ -338,14 +338,36 @@ const ondeAberto = new Set();
 function mudaCategoria(t, v) {
   const k = lojaKey(t.nome);
   S.cfg.catLoja = S.cfg.catLoja || {};
-  if (v === t.catOrig) delete S.cfg.catLoja[k]; else S.cfg.catLoja[k] = v;
-  let n = 0;
-  for (const x of A.tx) if (x.tipo === 'c' && lojaKey(x.nome) === k) { delete S.cfg.cat[x.id]; n++; }
-  fala(n > 1 ? `Aprendi! As ${n} compras de ${t.nome} foram para ${v}, e as próximas também vão.` : `Aprendi! ${t.nome} agora é ${v}, inclusive nas próximas faturas.`);
+  if (v === t.catOrig) delete S.cfg.catLoja[k]; else S.cfg.catLoja[k] = {para: v, de: t.catOrig};
+  const mesmas = A.tx.filter((x) => x.tipo === 'c' && lojaKey(x.nome) === k && (x.catOrig === t.catOrig || x.catOrig === 'Outros'));
+  for (const x of mesmas) delete S.cfg.cat[x.id];
+  const nomes = [...new Set(mesmas.map((x) => x.nome))];
+  fala(mesmas.length > 1 ? `Aprendi! ${mesmas.length} compras de ${k.toLowerCase()} foram para ${v}` + (nomes.length > 1 ? ` (${nomes.length} jeitos de escrever o nome)` : '') + ', e as próximas também vão.'
+    : `Aprendi! ${t.nome} agora é ${v}, inclusive nas próximas faturas.`);
   saveCfg(); render();
 }
 renderOnde.ultimaOrdem = [];
-const lojaKey = (n) => n.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^(IFD|PG|MP|EC|PAG|DL|SQ|PP)\s*\*\s*/, '').replace(/[\d#*_.\/-]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 26);
+// o mesmo estabelecimento vem escrito de jeitos diferentes ("SHOULDER", "SHOULDER - GOIANIA - G", "SHOULDER S.A. SAO PAULO"):
+// a chave é o nome principal, sem maquininha, parcela, cidade, números e sufixos de empresa
+const LOJA_GENERICA = new Set(['LOJA', 'LOJAS', 'CASA', 'RESTAURANTE', 'REST', 'POSTO', 'AUTO', 'SUPERMERCADO', 'SUPER', 'MERCADO', 'FARMACIA', 'DROGARIA', 'PADARIA',
+  'PANIFICADORA', 'BAR', 'LANCHONETE', 'PIZZARIA', 'ACOUGUE', 'COMERCIO', 'COM', 'DISTRIBUIDORA', 'CENTRO', 'CLINICA', 'LABORATORIO', 'HOTEL', 'CAFE', 'ESPACO',
+  'STUDIO', 'ACADEMIA', 'SALAO', 'PET', 'SHOP', 'EMPORIO', 'DOCERIA', 'CONFEITARIA', 'ATELIE', 'THE', 'APP', 'GOOGLE', 'APPLE', 'AMAZON', 'MERCADOLIVRE', 'PAYPAL', 'IFOOD', 'UBER',
+  'GRUPO', 'REDE', 'ESTACIONAMENTO', 'PARK', 'CLUBE', 'INSTITUTO', 'EDITORA', 'BANCO', 'ZIG', 'NV', 'DM', 'PAG', 'IOF', 'ANUIDADE', 'TARIFA']);
+const LOJA_SOBRA = new Set(['DE', 'DA', 'DO', 'DAS', 'DOS', 'E', 'LTDA', 'LTD', 'SA', 'S', 'A', 'ME', 'EIRELI', 'EPP', 'CIA', 'INDUSTRIA', 'IND', 'COMERCIAL']);
+const lojaKey = (n) => {
+  const w = n.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^[A-Z]{1,8}\s?\*\s?/, '').replace(/\d{1,2}\/\d{1,2}.*$/, '')
+    .replace(/[^A-Z ]+/g, ' ').split(/\s+/).filter((x) => x && !LOJA_SOBRA.has(x));
+  if (!w.length) return n.toUpperCase().slice(0, 20);
+  return (LOJA_GENERICA.has(w[0]) || w[0].length < 4) && w[1] ? `${w[0]} ${w[1]}` : w[0];
+};
+// a escolha da pessoa vale para a loja; se a mesma "marca" tiver compras de outro tipo (Amazon e Amazon Prime), só muda as do mesmo tipo
+function lojaRegra(r) {
+  const o = (S.cfg.catLoja || {})[lojaKey(r[1])];
+  if (!o) return null;
+  if (typeof o === 'string') return o;
+  const ca = catAtual(r);
+  return !o.de || ca === o.de || ca === 'Outros' ? o.para : null;
+}
 function renderOnde() {
   const sel = $('onde-per'), ops = ['', ...[...A.meses].reverse()];
   if (sel.options.length !== ops.length) sel.replaceChildren(...ops.map((m) => new Option(m ? `Fatura de ${mlabel(m)}` : (A.meses.length > 1 ? `Todas as faturas (${A.meses.length} meses)` : 'Toda a fatura'), m)));
@@ -385,30 +407,31 @@ function renderOnde() {
   }
   // lista
   $('onde-lista').replaceChildren(...cats.map((c) => {
+    // uma linha por loja (todas as formas de escrever o mesmo nome juntas) e um seletor só: escolheu, todas as compras dessa loja vão juntas
     const lojas = new Map();
-    for (const t of c.itens) { const k = lojaKey(t.nome) || t.nome; const l = lojas.get(k) || {nome: t.nome, v: 0, n: 0}; l.v += t.valor; l.n++; lojas.set(k, l); }
-    const topL = [...lojas.values()].sort((a, b) => b.v - a.v).slice(0, 6);
-    const itens = [...c.itens].sort((a, b) => b.valor - a.valor);
+    for (const t of c.itens) { const k = lojaKey(t.nome); const l = lojas.get(k) || {k, nome: t.nome, v: 0, n: 0, itens: [], nomes: new Set()}; l.v += t.valor; l.n++; l.itens.push(t); l.nomes.add(t.nome); lojas.set(k, l); }
+    const lista = [...lojas.values()].sort((a, b) => b.v - a.v);
+    const outros = c.cat === 'Outros';
     const det = h('details', {class: 'cat', open: ondeAberto.has(c.cat) ? '' : null},
       h('summary', null,
         h('span', {class: 'ic', style: `background:${c.cor}22`}, CAT_IC[c.cat] || '•'),
         h('span', {class: 'cn'}, c.cat), h('span', {class: 'cv'}, brl(c.total)),
-        h('span', {class: 'cs'}, `${c.n} ${c.n === 1 ? 'compra' : 'compras'}` + (nMes > 1 ? ` · ${brl(c.total / nMes)} por mês` : '')),
+        h('span', {class: 'cs'}, `${c.n} ${c.n === 1 ? 'compra' : 'compras'} · ${lojas.size} ${lojas.size === 1 ? 'loja' : 'lojas'}` + (nMes > 1 ? ` · ${brl(c.total / nMes)} por mês` : '')),
         h('span', {class: 'cp'}, `${c.pct < 1 ? c.pct.toFixed(1).replace('.', ',') : Math.round(c.pct)}%`),
         h('span', {class: 'bar'}, h('i', {style: `width:${Math.max(1.5, c.pct)}%;background:${c.cor}`}))),
-      h('div', {class: 'det'},
-        h('div', null, h('h4', null, 'Onde mais gastou'), h('div', {class: 'lojas'}, ...topL.map((l) => h('div', null, h('span', {title: l.nome}, l.nome), h('span', null, `${brl(l.v)}${l.n > 1 ? ` · ${l.n}x` : ''}`))))),
-        c.cat === 'Outros' ? h('div', null, h('h4', null, `Escolha a categoria de cada loja (${lojas.size})`), h('div', {class: 'cp-lista'}, ...[...lojas.values()].sort((a, b) => b.v - a.v).map((l) => {
-          const t = c.itens.find((x) => x.nome === l.nome);
-          const s = h('select', {'aria-label': 'Categoria de ' + l.nome}, h('option', {value: 'Outros', selected: ''}, 'Escolher categoria…'), ...CATS.filter((x) => x !== 'Outros').map((x) => h('option', {value: x}, x)));
-          s.addEventListener('change', () => { ondeAberto.add(s.value); mudaCategoria(t, s.value); });
-          return h('div', {class: 'it'}, h('span', {class: 'sm mut'}, l.n > 1 ? `${l.n}x` : ''), h('span', {class: 'nm', title: l.nome}, l.nome), h('span', null, brl(l.v, 2)), s);
-        }))) :
-        h('div', null, h('h4', null, `Compras (${c.n})`), h('div', {class: 'cp-lista'}, ...itens.map((t) => {
-          const s = h('select', {'aria-label': 'Categoria de ' + t.nome}, CATS.map((x) => h('option', {value: x, selected: x === t.cat ? '' : null}, x)));
-          s.addEventListener('change', () => { ondeAberto.add(s.value); mudaCategoria(t, s.value); });
-          return h('div', {class: 'it'}, h('span', {class: 'sm mut'}, t.dia), h('span', {class: 'nm', title: t.nome}, t.nome, t.parcela ? h('span', {class: 'sm mut'}, ' ' + t.parcela) : ''), h('span', null, brl(t.valor, 2)), s);
-        })))));
+      h('div', {class: 'det det1'},
+        h('h4', null, outros ? `Escolha a categoria de cada loja: todas as compras com esse nome vão juntas (${lojas.size} lojas)` : `Lojas (${lojas.size}): trocou a categoria, todas as compras com esse nome vão juntas`),
+        h('div', {class: 'cp-lista lj-lista'}, ...lista.map((l) => {
+          const t = l.itens[0];
+          const s = h('select', {'aria-label': 'Categoria de ' + l.nome},
+            outros ? h('option', {value: 'Outros', selected: ''}, 'Escolher categoria…') : null,
+            ...CATS.filter((x) => !outros || x !== 'Outros').map((x) => h('option', {value: x, selected: !outros && x === c.cat ? '' : null}, x)));
+          s.addEventListener('change', () => { if (s.value === c.cat) return; ondeAberto.add(s.value); mudaCategoria(t, s.value); });
+          const variacoes = l.nomes.size > 1 ? ` · ${l.nomes.size} formas do nome` : '';
+          return h('div', {class: 'lj'},
+            h('div', {class: 'lj-n'}, h('span', {class: 'nm', title: [...l.nomes].join('\n')}, l.nome), h('span', {class: 'sm mut'}, `${l.n} ${l.n === 1 ? 'compra' : 'compras'}${variacoes}`)),
+            h('span', {class: 'lj-v'}, brl(l.v, 2)), s);
+        }))));
     det.addEventListener('toggle', () => { if (det.open) ondeAberto.add(c.cat); else ondeAberto.delete(c.cat); });
     return det;
   }));
