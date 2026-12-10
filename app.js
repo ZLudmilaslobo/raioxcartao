@@ -181,15 +181,15 @@ Leitor.pedirSenha = async (nome, errou) => {
 
 // ---------- upload flow ----------
 async function processFiles(files) {
-  const pdfs = [...files].filter((f) => /pdf$/i.test(f.type) || /\.(pdf|csv|ofx|qfx|txt)$/i.test(f.name));
-  if (!pdfs.length) { erro('Escolha faturas em PDF, CSV ou OFX.'); return; }
+  const pdfs = [...files].filter((f) => /pdf$|^image\//i.test(f.type) || /\.(pdf|csv|ofx|qfx|txt|jpe?g|png|webp)$/i.test(f.name));
+  if (!pdfs.length) { erro('Escolha faturas em PDF, foto (JPG ou PNG), CSV ou OFX.'); return; }
   if (S.busy) return;
   S.busy = true; erro(''); $('btn-enviar').disabled = true;
   const jobs = $('jobs'); jobs.replaceChildren(); $('drop').classList.add('busy');
   const head = h('div', {class: 'jobs-h'}, h('div', {class: 'tx'}, h('span', null, ''), h('span', {class: 'mut'}, '')), h('div', {class: 'bar'}, h('i')));
   const progresso = (feitas, txt) => { head.querySelector('.tx span').textContent = txt; head.querySelector('.tx .mut').textContent = `${feitas} de ${pdfs.length}`; head.querySelector('.bar i').style.width = (100 * feitas / pdfs.length) + '%'; };
   jobs.append(head); progresso(0, pdfs.length > 1 ? `Lendo ${pdfs.length} faturas` : 'Lendo a fatura');
-  const rows = pdfs.map((f) => { const r = h('div', {class: 'job'}, h('span', {class: 'ic', 'aria-hidden': 'true'}, 'PDF'),
+  const rows = pdfs.map((f) => { const r = h('div', {class: 'job'}, h('span', {class: 'ic', 'aria-hidden': 'true'}, /\.(jpe?g|png|webp)$/i.test(f.name) || /^image\//.test(f.type) ? 'FOTO' : (f.name.split('.').pop() || 'PDF').toUpperCase().slice(0, 4)),
     h('div', {class: 'nm-w'}, h('span', {class: 'nm', title: f.name}, f.name), h('span', {class: 'est'}, 'esperando a vez')), h('span', {class: 'badge'})); jobs.append(r); return r; });
   let ok = 0, parou = false;
   for (let i = 0; i < pdfs.length && !parou; i++) {
@@ -197,8 +197,10 @@ async function processFiles(files) {
     fala(`Lendo fatura ${i + 1} de ${pdfs.length}…`);
     try {
       st.textContent = 'lendo a fatura';
-      const res = {banco: null, final: null, vencimento: null, total_compras: null, r: {}, l: []};
+      const res = {banco: null, bandeira: null, final: null, vencimento: null, total_compras: null, r: {}, l: []};
+      Leitor.aoProgresso = (m) => { st.textContent = m; };
       const loc = await Leitor.ler(pdfs[i]);
+      if (loc && loc.ocr) fala('Li a imagem da fatura. Confira os valores, porque foto pode trazer erro de leitura.');
       if (loc && loc.erro === 'vazio') throw {code: 'vazio'};
       let fonte = 'local';
       const usar = [];
@@ -216,7 +218,7 @@ async function processFiles(files) {
         }
       }
       for (const j of usar) {
-        for (const key of ['banco', 'final', 'vencimento', 'total_compras']) if (res[key] == null && j && j[key] != null) res[key] = j[key];
+        for (const key of ['banco', 'bandeira', 'final', 'vencimento', 'total_compras']) if (res[key] == null && j && j[key] != null) res[key] = j[key];
         if (j && j.resumo && typeof j.resumo === 'object') for (const [k, v] of Object.entries(j.resumo)) if (res.r[k] == null && v != null && !isNaN(+v)) res.r[k] = Math.round(+v * 100) / 100;
         for (const r of (j && Array.isArray(j.lancamentos) ? j.lancamentos : [])) {
           if (!Array.isArray(r) || r.length < 5) continue;
@@ -227,7 +229,7 @@ async function processFiles(files) {
       }
       if (!res.l.length) throw {code: fonte === 'local' ? 'sem_lanc' : 'vazio'};
       const venc = /^\d{4}-\d{2}-\d{2}$/.test(res.vencimento || '') ? res.vencimento : null;
-      const fat = {banco: String(res.banco || 'Cartão').slice(0, 40), final: String(res.final || '').replace(/\D/g, '').slice(-4),
+      const fat = {banco: String(res.banco || 'Cartão').slice(0, 40), bandeira: res.bandeira ? String(res.bandeira).slice(0, 30) : '', ocr: !!(loc && loc.ocr), final: String(res.final || '').replace(/\D/g, '').slice(-4),
         venc, mes: venc ? venc.slice(0, 7) : 'sem-data', total: res.total_compras != null && !isNaN(+res.total_compras) ? Math.round(+res.total_compras * 100) / 100 : null,
         arquivo: pdfs[i].name.slice(0, 80), r: res.r, l: res.l, em: new Date().toISOString().slice(0, 10)};
       const id = venc ? `${slug(fat.banco)}-${fat.final || 'x'}-${venc}` : `${slug(fat.banco)}-${slug(pdfs[i].name)}`;
@@ -241,9 +243,11 @@ async function processFiles(files) {
       const code = e && e.code;
       if (code === 'not_granted' || code === 'sampling_disabled') { st.textContent = 'sem permissão'; erro('O Raio precisa da sua permissão para usar o Claude. Recarregue a página e clique em Permitir quando ele pedir.'); parou = true; }
       else if (code === 'rate_limited') { st.textContent = 'pausado'; erro('Chegou ao limite de leituras por agora. Espere um pouco e envie as faturas que faltaram.'); parou = true; }
-      else if (code === 'vazio') st.textContent = 'não achei lançamentos (é um PDF com texto?)';
+      else if (code === 'vazio') st.textContent = 'não achei lançamentos nesta fatura';
       else if (code === 'sem_lanc') st.textContent = 'não achei lançamentos neste arquivo';
       else if (code === 'senha') st.textContent = 'PDF com senha: não abri sem a senha';
+      else if (code === 'ocr_rede') st.textContent = 'não consegui baixar o leitor de imagens (sem internet?)';
+      else if (code === 'imagem') st.textContent = 'não consegui abrir esta imagem (use JPG ou PNG)';
       else if (code === 'banco') { st.textContent = 'não reconheci os lançamentos'; erro('O Raio não conseguiu achar os lançamentos deste PDF. Tente baixar a fatura em CSV ou OFX no app do banco, ou veja "Não conseguiu ler sua fatura?" logo acima.'); }
       else if (code === 'chave') { st.textContent = 'chave recusada'; erro('A Anthropic recusou a chave. Confira se ela foi copiada inteira e se a sua conta tem crédito.'); parou = true; }
       else if (code === 'invalid_json') st.textContent = 'a leitura falhou, tente enviar de novo';
@@ -437,7 +441,7 @@ function renderCadaFatura() {
     const cats = [...m.entries()].sort((a, b) => b[1] - a[1]);
     const venc = f.venc;
     return h('div', {class: 'fat'},
-      h('div', {class: 'fm'}, `Fatura de ${mlabel(f.mes)}`), h('div', {class: 'fb'}, `${f.banco}${f.final ? ' · final ' + f.final : ''}`),
+      h('div', {class: 'fm'}, `Fatura de ${mlabel(f.mes)}`), h('div', {class: 'fb'}, `${f.banco}${f.bandeira ? ' · ' + f.bandeira : ''}${f.final ? ' · final ' + f.final : ''}${f.ocr ? ' · lida da imagem' : ''}`),
       h('div', {class: 'fv'}, brl(valor, 2)),
       h('div', {class: 'stk', title: 'Compras por categoria'}, ...cats.map(([c, v]) => h('i', {style: `width:${100 * v / (comp || 1)}%;background:${cor(c)}`, title: `${c}: ${brl(v)}`}))),
       h('div', {class: 'tc'}, ...cats.slice(0, 4).map(([c, v]) => h('div', null, h('span', null, `${CAT_IC[c] || '•'} ${c}`), h('span', null, brl(v))))),
@@ -533,7 +537,7 @@ function renderFaturas() {
     const c = conferencia(f);
     const del = h('button', {class: 'btn ghost', type: 'button', style: 'min-height:36px;padding:4px 10px', onclick: async () => {
       try { await store.del(f.id); S.faturas = S.faturas.filter((x) => x.id !== f.id); render(); } catch (e) { erro('Não consegui apagar essa fatura agora.'); } }}, 'Apagar');
-    return h('tr', null, h('td', null, mlabel(f.mes)), h('td', null, `${f.banco}${f.final ? ' · final ' + f.final : ''}`), h('td', {class: 'r'}, f.l.length),
+    return h('tr', null, h('td', null, mlabel(f.mes)), h('td', null, `${f.banco}${f.bandeira ? ' ' + f.bandeira : ''}${f.final ? ' · final ' + f.final : ''}`), h('td', {class: 'r'}, f.l.length),
       h('td', {class: 'r'}, f.total == null ? '—' : brl(f.total, 2)), h('td', {class: 'r'}, brl(c.soma, 2)),
       h('td', null, h('span', {class: 'st ' + (c.ok ? 'ok' : 'warn')}, c.ok ? 'confere' : c.txt)), h('td', null, del));
   }));

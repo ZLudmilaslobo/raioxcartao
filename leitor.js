@@ -10,7 +10,9 @@
   const p2 = (n) => String(n).padStart(2, '0');
 
   // ---------- texto com posição ----------
-  async function lerPdf(file) {
+  const abertos = new WeakMap();
+  async function abrirPdf(file) {
+    if (abertos.has(file)) return abertos.get(file);
     const bytes = new Uint8Array(await file.arrayBuffer());
     let doc = null, senha;
     for (let tent = 0; tent < 4 && !doc; tent++) {
@@ -23,6 +25,11 @@
       }
     }
     if (!doc) throw {code: 'senha'};
+    abertos.set(file, doc);
+    return doc;
+  }
+  async function lerPdf(file) {
+    const doc = await abrirPdf(file);
     const pages = [];
     for (let p = 1; p <= doc.numPages; p++) {
       const pg = await doc.getPage(p), vp = pg.getViewport({scale: 1}), tc = await pg.getTextContent();
@@ -51,6 +58,24 @@
       if (!/^\s*[-C]\s*$/.test(it.s)) return it;
       const alvo = items.filter((o) => o !== it && o.x < it.x && it.x - (o.x + o.w) < 12 && Math.abs(o.y - it.y) < 4 && /\d,\d{2}$/.test(o.s)).sort((a, b) => Math.abs(a.y - it.y) - Math.abs(b.y - it.y))[0];
       return alvo ? {...it, y: alvo.y} : it;
+    });
+  }
+  // colunas "US$"/"Cotação" ao lado da coluna "R$" (Santander, Banco do Brasil e outros): os números delas saem da linha
+  function semColunasEstrangeiras(items) {
+    const cab = (re) => items.filter((i) => re.test(i.s.trim()));
+    const rs = cab(/^(valor\s*(em\s*)?)?(R\$|reais|BRL)(\s*\(?R\$\)?)?$|^valor\s+(em\s+)?reais$/i);
+    const fora = cab(/^(valor\s*(em\s*)?)?(US\$|U\$|USD|d[óo]lar(es)?|moeda\s+(de\s+)?origem|valor\s+(na\s+)?moeda|cota[çc][ãa]o(\s+(do\s+)?d[óo]lar)?|c[âa]mbio)$/i);
+    if (!rs.length || !fora.length) return items;
+    const zonas = [];
+    for (const f of fora) {
+      const r = rs.filter((x) => Math.abs(x.y - f.y) < 6).sort((a, b) => Math.abs(a.x - f.x) - Math.abs(b.x - f.x))[0];
+      if (r) zonas.push({fx: f.x + f.w / 2, rx: r.x + r.w / 2, y: f.y});
+    }
+    if (!zonas.length) return items;
+    return items.filter((it) => {
+      if (!/^[-+]?\s*(US\$|U\$|R\$)?\s*[-+]?\d{1,3}(\.\d{3})*,\d{2,6}\s*(-|[DC])?$/.test(it.s.trim())) return true;
+      const cx = it.x + it.w / 2;
+      return !zonas.some((z) => it.y < z.y && Math.abs(cx - z.fx) < Math.abs(cx - z.rx));
     });
   }
   // procura uma faixa vertical vazia no meio da página (fatura em duas colunas)
@@ -297,7 +322,9 @@
     if (!reais.length) reais = vals.slice(run.length).filter((v) => !ESTRANG.test(v.moeda)).slice(-1);
     const val = reais.length ? reais[reais.length - 1] : run[run.length - 1];
     const estrangeiro = !reais.length;
-    desc = desc.replace(/(\s*(R\$|US\$|USD|EUR|BRL|[-+]))+\s*$/i, '').replace(/^[-–•*\s]+/, '').trim();
+    desc = desc.replace(/(\s*(R\$|US\$|USD|EUR|BRL|[-+]))+\s*$/i, '')
+      .replace(/(?:[•*xX·.]{2,}\s?){1,4}\d{4}\b/g, ' ').replace(/\bfinal\s*\d{4}\b/i, ' ').replace(/\s+/g, ' ')
+      .replace(/^[-–•*\s]+/, '').replace(/\s(BR|BRA|US|USA|GB|FR|ES|PT|IT|DE|NL|CN|JP|AR|CL|UY|PY|MX|CA|IE)$/, '').trim();
     let parc = '';
     const ip = desc.match(/(?:\(|\s|-\s*|parc(?:ela)?\.?\s*)(\d{1,2})\s*(?:\/|de)\s*(\d{1,2})\)?\s*$/i);
     if (ip && +ip[1] >= 1 && +ip[2] >= +ip[1] && +ip[2] <= 48) { parc = `${+ip[1]}/${+ip[2]}`; desc = desc.slice(0, ip.index).replace(/[\s-]*(parcela|parc\.?)\s*$/i, '').replace(/[\s-]+$/, '').trim(); }
@@ -341,7 +368,19 @@
     ['Caixa', /caixa econ[oô]mica|\bcaixa\b/i], ['Inter', /banco inter\b|\binter&co|bancointer/i], ['C6 Bank', /\bc6\b|c6 bank/i], ['XP', /\bxp (investimentos|visa|cart)/i], ['BTG Pactual', /btg/i],
     ['Bradesco', /bradesco/i], ['Next', /\bnext\b/i], ['PicPay', /picpay/i], ['Mercado Pago', /mercado pago/i], ['Neon', /\bneon\b/i], ['Porto Bank', /porto (seguro|bank)/i],
     ['Sicredi', /sicredi/i], ['Sicoob', /sicoob/i], ['Banco Pan', /banco pan\b/i], ['BV', /banco bv|\bbv\b/i], ['Will Bank', /will ?bank/i], ['Credicard', /credicard/i],
-    ['Renner', /renner/i], ['Riachuelo', /riachuelo|midway/i], ['Banrisul', /banrisul/i], ['Original', /banco original/i], ['Safra', /safra/i], ['Daycoval', /daycoval/i], ['Mercantil', /mercantil/i]];
+    ['Renner', /cart[aã]o\s+renner|realize cr[eé]dito/i], ['Riachuelo', /cart[aã]o\s+riachuelo|midway/i], ['Banrisul', /banrisul/i], ['Original', /banco original/i], ['Safra', /safra/i], ['Daycoval', /daycoval/i], ['Mercantil', /mercantil/i],
+    ['BRB', /\bbrb\b|banco de bras[ií]lia/i], ['Banestes', /banestes/i], ['Banpará', /banpar[aá]/i], ['Banco do Nordeste', /banco do nordeste|\bbnb\b/i], ['Banese', /banese/i],
+    ['Agibank', /agibank/i], ['Digio', /\bdigio\b/i], ['Ame', /\bame digital\b/i], ['Carrefour', /banco carrefour|cart[aã]o\s+(carrefour|atacad[aã]o)/i], ['Magalu', /luizacred|cart[aã]o\s+(magalu|magazine luiza)/i],
+    ['Americanas', /cart[aã]o\s+americanas/i], ['Pernambucanas', /cart[aã]o\s+pernambucanas/i], ['Havan', /cart[aã]o\s+havan/i], ['Tribanco', /tribanco/i], ['Unicred', /unicred/i], ['Cresol', /cresol/i],
+    ['Ailos', /ailos|viacredi/i], ['Banco Pine', /banco pine/i], ['Modal', /modal(mais)?/i], ['Genial', /genial/i], ['Ourinvest', /ourinvest/i], ['Bmg', /\bbmg\b/i],
+    ['Sofisa', /sofisa/i], ['Stone', /banco stone|stone pagamentos/i], ['InfinitePay', /infinitepay|cloudwalk/i], ['Méliuz', /m[eé]liuz/i], ['Cora', /\bcora\b/i], ['Superdigital', /superdigital/i],
+    ['Nomad', /cart[aã]o\s+nomad|nomad fintech/i], ['Wise', /wise payments|cart[aã]o\s+wise/i], ['Avenue', /cart[aã]o\s+avenue|avenue securities/i], ['Iti', /cart[aã]o\s+iti\b/i], ['Pão de Açúcar', /cart[aã]o\s+p[aã]o de a[çc][uú]car/i], ['Azul Itaú', /azul itaucard/i],
+    ['Latam Itaú', /latam pass itaucard/i], ['Smiles', /cart[aã]o\s+smiles/i], ['Porto Bank', /portoseguro|porto bank/i]];
+  const BANDEIRAS = [['Visa', /\bvisa\b/i], ['Mastercard', /master ?card/i], ['Elo', /\belo\b/i], ['American Express', /american express|\bamex\b/i],
+    ['Hipercard', /hipercard/i], ['Diners Club', /diners club/i], ['Cabal', /\bcabal\b/i], ['JCB', /\bjcb\b/i], ['Sorocred', /sorocred/i], ['Credsystem', /credsystem/i]];
+  const topo = (txt) => txt.slice(0, 1800);
+  const bandeira = (txt) => (BANDEIRAS.find(([, re]) => re.test(topo(txt))) || BANDEIRAS.find(([, re]) => re.test(txt)) || [null])[0];
+  const qualBanco = (txt) => (BANCOS.find(([, re]) => re.test(topo(txt))) || BANCOS.find(([, re]) => re.test(txt)) || ['Cartão'])[0];
   function generico(pages, txt) {
     const CONV = /convers|em reais|valor em r\$|valor r\$|total em r\$/i;
     const FUT = /^(compras parceladas|lan[cç]amentos|parcelas|parcelamentos)?\s*[-–:]?\s*(para as |nas )?pr[oó]ximas faturas|^parcelas futuras|^lan[cç]amentos futuros|^compras parceladas a vencer/i;
@@ -349,7 +388,7 @@
       const out = []; let pend = [];
       for (const ln of linhas(items)) {
         // a partir de "próximas faturas" a coluna mostra parcelas que ainda não foram cobradas
-        if (FUT.test(ln.its[0].s.trim()) && !valoresNoTrecho(ln.s).length) break;
+        if (FUT.test(ln.s.trim()) && !valoresNoTrecho(ln.s).length) break;
         // compra em moeda estrangeira: o valor em reais vem numa linha logo abaixo ("Conversão para Real", "Valor em R$")
         if (pend.length && CONV.test(ln.s)) {
           for (const pt of ln.s.split(/(?=convers|em reais|valor em r\$|valor r\$|total em r\$)/i).filter((x) => CONV.test(x))) {
@@ -364,7 +403,7 @@
     };
     const l = [];
     for (const p of pages) {
-      const its = ajustaSinais(p.items);
+      const its = semColunasEstrangeiras(ajustaSinais(p.items));
       const inteira = lerColuna(its);
       const x = divisaoColunas({...p, items: its});
       const dividida = x ? lerColuna(its.filter((i) => i.x < x)).concat(lerColuna(its.filter((i) => i.x >= x))) : null;
@@ -372,8 +411,8 @@
       l.push(...(dividida && dividida.length >= inteira.length * 0.8 ? dividida : inteira));
     }
     for (const x of l) delete x.estrangeiro;
-    const banco = (BANCOS.find(([, re]) => re.test(txt)) || ['Cartão'])[0];
-    const final = pega(/final\s*:?\s*(\d{4})\b/i, txt) || pega(/(?:\*{2,}|x{4}|•{2,}|\.{4})\s?(\d{4})\b/i, txt);
+    const banco = qualBanco(txt);
+    const final = pega(/final\s*:?\s*(\d{4})\b/i, txt) || pega(/(?:\*{2,}|x{4}|•{2,}|\.{4})\s?(\d{4})\b/i, txt) || pega(/\b\d{4}[\s.]?[x*•]{4}[\s.]?[x*•]{4}[\s.]?(\d{4})\b/i, txt) || pega(/cart[aã]o[^\n\d]{0,30}(\d{4})\b/i, txt);
     // vencimento
     let venc = null;
     const vm = perto(pages, /venc/i, /(\d{2})\/(\d{2})\/(\d{2,4})/) || txt.match(/venc[a-z.]*[^\d\n]{0,30}(\d{2})\/(\d{2})\/(\d{2,4})/i);
@@ -426,26 +465,85 @@
       const st = subt.reduce((a, x) => a + x, 0);
       if (subt.length && (Math.abs(st - c) < 1 || Math.abs(st - (c - e)) < 1)) tc = r2(st);
     }
-    return {banco, final, vencimento: venc, total_compras: tc, resumo, lancamentos: l, generico: true};
+    return {banco, bandeira: bandeira(txt), final, vencimento: venc, total_compras: tc, resumo, lancamentos: l, generico: true};
+  }
+
+  // ---------- foto ou PDF escaneado: OCR no próprio navegador ----------
+  const TESS = 'https://cdn.jsdelivr.net/npm/tesseract.js@5.1.1/dist/tesseract.min.js';
+  let tessW = null;
+  async function ocrWorker() {
+    if (tessW) return tessW;
+    if (!g.Tesseract) await new Promise((ok, falha) => { const sc = document.createElement('script'); sc.src = TESS; sc.onload = ok; sc.onerror = () => falha({code: 'ocr_rede'}); document.head.append(sc); });
+    tessW = await g.Tesseract.createWorker('por');
+    return tessW;
+  }
+  // palavras do OCR viram os mesmos "itens com posição" que o PDF tem (altura de página normalizada para ~800)
+  async function ocrItens(canvas) {
+    const w = await ocrWorker();
+    const {data} = await w.recognize(canvas);
+    const k = 800 / canvas.height, H = canvas.height;
+    return {w: canvas.width * k, h: 800, items: ocrParaItens(data, H, k)};
+  }
+  // usa as linhas que o próprio OCR montou: foto um pouco torta continua com cada lançamento numa linha só
+  function ocrParaItens(data, H, k) {
+    const its = [];
+    const lines = data.lines && data.lines.length ? data.lines : [{words: data.words || []}];
+    for (const ln of lines) {
+      const ws = (ln.words || []).filter((w) => (w.text || '').trim() && w.confidence >= 25);
+      if (!ws.length) continue;
+      const ys = ws.map((w) => H - w.bbox.y1).sort((a, b) => a - b), yL = ys[Math.floor(ys.length / 2)] * k;
+      for (const w of ws) its.push({x: w.bbox.x0 * k, y: yL, w: (w.bbox.x1 - w.bbox.x0) * k, s: w.text.trim()});
+    }
+    return its;
+  }
+  async function imagemCanvas(file) {
+    const url = URL.createObjectURL(file);
+    try {
+      const img = await new Promise((ok, falha) => { const i = new Image(); i.onload = () => ok(i); i.onerror = () => falha({code: 'imagem'}); i.src = url; });
+      const esc = Math.min(1, 2600 / Math.max(img.width, img.height)), c = document.createElement('canvas');
+      c.width = Math.round(img.width * esc); c.height = Math.round(img.height * esc);
+      const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); ctx.drawImage(img, 0, 0, c.width, c.height);
+      return c;
+    } finally { URL.revokeObjectURL(url); }
+  }
+  async function pdfCanvases(file) {
+    const doc = await abrirPdf(file), out = [];
+    for (let p = 1; p <= Math.min(doc.numPages, 12); p++) {
+      const pg = await doc.getPage(p), vp = pg.getViewport({scale: 2.5}), c = document.createElement('canvas');
+      c.width = vp.width; c.height = vp.height; const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      await pg.render({canvasContext: ctx, viewport: vp}).promise; out.push(c);
+    }
+    return out;
+  }
+  async function lerPorOcr(canvases) {
+    const pages = [];
+    for (let i = 0; i < canvases.length; i++) { if (L.aoProgresso) L.aoProgresso(`lendo a imagem (${i + 1}/${canvases.length})`); pages.push(await ocrItens(canvases[i])); }
+    const paginas = textoPaginas(pages), txt = paginas.join('\n');
+    if (txt.replace(/\s/g, '').length < 80) return {erro: 'vazio'};
+    const r = generico(pages, txt);
+    r.paginas = paginas; r.ocr = true; if (!r.bandeira) r.bandeira = bandeira(txt);
+    return r.lancamentos.length ? r : {erro: 'banco', paginas};
   }
 
   // ---------- entrada ----------
   async function ler(file) {
     const nome = file.name || '';
     if (/\.ofx$|\.qfx$/i.test(nome)) return ofx(await file.text());
+    if (/^image\//.test(file.type || '') || /\.(jpe?g|png|webp|heic|bmp|gif)$/i.test(nome)) return lerPorOcr([await imagemCanvas(file)]);
     if (/\.csv$|\.txt$/i.test(nome)) { const t = await file.text(); return /<STMTTRN>/i.test(t) ? ofx(t) : csv(t, nome); }
     const pages = await lerPdf(file);
     const paginas = textoPaginas(pages), txt = paginas.join('\n');
-    if (txt.replace(/\s/g, '').length < 200) return {erro: 'vazio'};
+    // PDF sem texto (escaneado ou foto): lê a imagem das páginas
+    if (txt.replace(/\s/g, '').length < 200) return lerPorOcr(await pdfCanvases(file));
     let r = null;
     if (/BTG Pactual/i.test(txt) && /fatura de \S+ de \d{4}/i.test(txt)) r = btg(pages, txt);
     else if (/Bradesco/i.test(txt) && /XXXX XXXX \d{4}/.test(txt)) r = bradesco(pages, txt);
     if (!r || !r.lancamentos.length) { const gr = generico(pages, txt); if (gr.lancamentos.length) r = gr; }
-    if (r) r.paginas = paginas;
+    if (r) { r.paginas = paginas; if (!r.bandeira) r.bandeira = bandeira(txt); }
     return r ? r : {erro: 'banco', paginas};
   }
 
-  const L = {ler, lerPdf, linhas, textoPaginas, bradesco, btg, generico, csv, ofx, categoria, assinatura, num, pedirSenha: null};
+  const L = {ler, lerPdf, linhas, textoPaginas, bradesco, btg, generico, csv, ofx, categoria, assinatura, num, bandeira, ocrItens, ocrParaItens, pedirSenha: null, aoProgresso: null};
   g.Leitor = L;
   if (typeof module !== 'undefined') module.exports = L;
 })(typeof window !== 'undefined' ? window : globalThis);

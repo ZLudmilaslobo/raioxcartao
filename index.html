@@ -328,19 +328,19 @@ h1{font-size:clamp(40px,6.4vw,76px)} h2{font-size:clamp(30px,4vw,48px)}
     <h1 id="hero-title">Mande suas faturas. O Raio mostra para onde vai o seu dinheiro.</h1>
     <p class="lead mut">Envie as faturas do cartão de crédito. Em poucos minutos você vê para onde vai o seu dinheiro, categoria por categoria: restaurantes, mercado, compras online, saúde, academia, beleza e muito mais.</p>
     <label class="drop" id="drop">
-      <input type="file" id="arquivos" accept="application/pdf,.pdf,.csv,.ofx,.qfx,text/csv" multiple>
+      <input type="file" id="arquivos" accept="application/pdf,.pdf,.csv,.ofx,.qfx,text/csv,image/*,.jpg,.jpeg,.png,.webp" multiple>
       <span class="drop-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 18v-6"/><path d="m9 15 3-3 3 3"/></svg></span>
       <span class="drop-t"><span class="t-idle">Arraste suas faturas para cá</span><span class="t-touch">Envie suas faturas</span><span class="t-over">Solte para o Raio ler</span></span>
       <span class="drop-s">Pode mandar várias de uma vez, de bancos diferentes.</span>
       <span class="btn pri" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>Escolher faturas</span>
-      <span class="drop-chips"><span><b>PDF</b>, <b>CSV</b> ou <b>OFX</b> de qualquer banco</span><span>PDF com senha também</span><span>Até <b>12 meses</b> mostra as assinaturas anuais</span></span>
+      <span class="drop-chips"><span><b>Qualquer banco e bandeira</b> do Brasil</span><span><b>PDF</b>, <b>foto</b>, <b>CSV</b> ou <b>OFX</b></span><span>PDF com senha também</span><span>Até <b>12 meses</b> mostra as assinaturas anuais</span></span>
     </label>
     <p class="priv">Sua fatura é lida aqui mesmo, no seu navegador, e não é enviada para nenhum servidor. Nem quem criou o Raio vê seus dados. A análise fica guardada só neste navegador, e você pode apagar tudo quando quiser.</p>
     <details class="outro">
       <summary>Não conseguiu ler sua fatura?</summary>
-      <p>O Raio lê a fatura em PDF de qualquer banco, procurando cada linha com data, descrição e valor. Se a fatura for uma foto ou um PDF escaneado (só imagem, sem texto), ele não consegue ler.</p>
-      <p>Nesse caso, baixe a fatura em <b>CSV</b> ou <b>OFX</b> no app do banco (às vezes aparece como "exportar" ou "Excel") e envie aqui.</p>
-      <p>Se a leitura vier incompleta, o Raio pode usar a <b>sua</b> chave da Anthropic (o Claude) para ler o PDF. Cada leitura é cobrada na sua conta Anthropic, e o texto da fatura vai direto do seu navegador para a Anthropic.</p>
+      <p>O Raio lê a fatura de qualquer banco e qualquer bandeira (Visa, Mastercard, Elo, Amex, Hipercard…), procurando cada linha com data, descrição e valor. Fatura escaneada ou foto também funciona: ele lê a imagem aqui no seu navegador. Foto tremida ou cortada pode trazer erro, então confira os valores.</p>
+      <p>Se mesmo assim não der certo, baixe a fatura em <b>CSV</b> ou <b>OFX</b> no app do banco (às vezes aparece como "exportar" ou "Excel") e envie aqui.</p>
+      <p>Última opção: o Raio pode usar a <b>sua</b> chave da Anthropic (o Claude) para ler o PDF. Cada leitura é cobrada na sua conta Anthropic, e o texto da fatura vai direto do seu navegador para a Anthropic.</p>
       <label class="k-lab" for="chave">Sua chave da Anthropic (opcional)</label>
       <input id="chave" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-...">
       <label class="k-chk"><input type="checkbox" id="chave-lembrar"> Lembrar neste navegador</label>
@@ -497,14 +497,14 @@ h1{font-size:clamp(40px,6.4vw,76px)} h2{font-size:clamp(30px,4vw,48px)}
 
 <footer class="band"><div class="wrap">
   <ul style="padding-left:18px;margin:0">
-    <li>O Raio lê a fatura no seu navegador: PDF, CSV ou OFX de qualquer banco, sem enviar o arquivo para lugar nenhum. Só se você colocar a sua chave da Anthropic, o texto de um PDF que ele não conseguiu ler sozinho vai direto para a Anthropic.</li>
+    <li>O Raio lê a fatura no seu navegador: PDF, foto, CSV ou OFX de qualquer banco e bandeira, sem enviar o arquivo para lugar nenhum. Para ler foto ou PDF escaneado, ele baixa um leitor de imagens gratuito (Tesseract), que também roda no seu navegador. Só se você colocar a sua chave da Anthropic, o texto de um PDF que ele não conseguiu ler sozinho vai direto para a Anthropic.</li>
     <li>Fica salvo só o que aparece aqui (lançamentos, metas e revisões), e só neste navegador. Você pode apagar tudo a qualquer momento. O Raio nunca pede senha do banco nem número completo do cartão.</li>
     <li>Os números são um diagnóstico, não orientação financeira. Confira sempre com a fatura original.</li>
   </ul>
 </div></footer>
 
 <script src="pdf.min.js"></script>
-<script src="leitor.js?v=4"></script>
-<script src="app.js?v=4"></script>
+<script src="leitor.js?v=5"></script>
+<script src="app.js?v=5"></script>
 </body>
 </html>
