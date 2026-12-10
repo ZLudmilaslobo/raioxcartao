@@ -151,34 +151,6 @@ Regras:
 Texto:
 ${c.text}`;
 
-// ---------- chave da Anthropic da própria pessoa (opcional, só para PDFs de outros bancos) ----------
-const CHAVE_LS = 'raio-chave-anthropic';
-function chaveAnthropic() {
-  const v = ($('chave') && $('chave').value.trim()) || '';
-  try { if ($('chave-lembrar') && $('chave-lembrar').checked && v) localStorage.setItem(CHAVE_LS, v); } catch (e) { /* sem armazenamento */ }
-  return v;
-}
-async function anthropicJson(texto, chave) {
-  const resp = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    headers: {'content-type': 'application/json', 'x-api-key': chave, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true'},
-    body: JSON.stringify({model: 'claude-sonnet-5-5', max_tokens: 16000, messages: [{role: 'user', content: texto}]}),
-  });
-  if (resp.status === 401 || resp.status === 403) throw {code: 'chave'};
-  if (resp.status === 429) throw {code: 'rate_limited'};
-  if (!resp.ok) throw {code: 'invalid_json'};
-  const d = await resp.json();
-  const t = (d.content || []).map((c) => c.text || '').join('');
-  const a = t.indexOf('{'), b = t.lastIndexOf('}');
-  try { return JSON.parse(t.slice(a, b + 1)); } catch (e) { throw {code: 'invalid_json'}; }
-}
-
-// PDF com senha: pergunta na hora; a senha só abre o arquivo aqui e não é guardada
-Leitor.pedirSenha = async (nome, errou) => {
-  const v = window.prompt((errou ? 'Senha incorreta. ' : '') + `A fatura "${nome}" está protegida por senha.\n\nDigite a senha do arquivo (muitos bancos usam os primeiros números do CPF). Ela só serve para abrir o PDF aqui no seu navegador e não fica guardada.`);
-  return v ? v.trim() : null;
-};
-
 // ---------- upload flow ----------
 async function processFiles(files) {
   const pdfs = [...files].filter((f) => /pdf$|^image\//i.test(f.type) || /\.(pdf|csv|ofx|qfx|txt|jpe?g|png|webp)$/i.test(f.name));
@@ -208,13 +180,12 @@ async function processFiles(files) {
       else {
         const pages = loc && loc.paginas ? loc.paginas : [(await pdfs[i].text()).slice(0, 60000)];
         if (sum(pages, (p) => p.length) < 200) throw {code: 'vazio'};
-        const chave = chaveAnthropic();
-        if (!S.sample && !chave) throw {code: 'banco'};
+        if (!S.sample) throw {code: 'banco'};
         fonte = 'ia';
         const parts = chunks(pages);
         for (let k = 0; k < parts.length; k++) {
           st.textContent = parts.length > 1 ? `o Raio está analisando (${k + 1}/${parts.length})` : 'o Raio está analisando';
-          usar.push(S.sample ? await S.sample.json(prompt(parts[k], pages.length), {modelTier: 'default'}) : await anthropicJson(prompt(parts[k], pages.length), chave));
+          usar.push(await S.sample.json(prompt(parts[k], pages.length), {modelTier: 'default'}));
         }
       }
       for (const j of usar) {
@@ -249,7 +220,6 @@ async function processFiles(files) {
       else if (code === 'ocr_rede') st.textContent = 'não consegui baixar o leitor de imagens (sem internet?)';
       else if (code === 'imagem') st.textContent = 'não consegui abrir esta imagem (use JPG ou PNG)';
       else if (code === 'banco') { st.textContent = 'não reconheci os lançamentos'; erro('O Raio não conseguiu achar os lançamentos deste PDF. Tente baixar a fatura em CSV ou OFX no app do banco, ou veja a ajuda "Não conseguiu ler sua fatura?" no fim da página.'); }
-      else if (code === 'chave') { st.textContent = 'chave recusada'; erro('A Anthropic recusou a chave. Confira se ela foi copiada inteira e se a sua conta tem crédito.'); parou = true; }
       else if (code === 'invalid_json') st.textContent = 'a leitura falhou, tente enviar de novo';
       else if (code === 'quota_exceeded') { st.textContent = 'espaço cheio'; erro('Seu espaço de dados neste app está cheio. Apague faturas antigas para enviar novas.'); parou = true; }
       else st.textContent = 'não consegui ler, tente de novo';
@@ -851,8 +821,6 @@ const pick = () => $('arquivos').click();
 $('btn-enviar').addEventListener('click', () => { window.scrollTo({top: 0, behavior: 'smooth'}); pick(); });
 $('btn-mais').addEventListener('click', () => { window.scrollTo({top: 0, behavior: 'smooth'}); pick(); });
 $('arquivos').addEventListener('change', (e) => { const f = e.target.files; if (f && f.length) processFiles(f); e.target.value = ''; });
-try { const k = localStorage.getItem(CHAVE_LS); if (k) { $('chave').value = k; $('chave-lembrar').checked = true; } } catch (e) { /* sem armazenamento */ }
-$('chave-lembrar').addEventListener('change', (e) => { try { if (e.target.checked) chaveAnthropic(); else localStorage.removeItem(CHAVE_LS); } catch (x) { /* sem armazenamento */ } });
 const drop = $('drop');
 // highlight while files are dragged anywhere over the page, and take a drop anywhere (the browser would open the PDF otherwise)
 let arrastando = 0;

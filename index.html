@@ -289,6 +289,7 @@ h1{font-size:clamp(40px,6.4vw,76px)} h2{font-size:clamp(30px,4vw,48px)}
 .fat .dt{font-size:12px;color:var(--mut);margin-top:8px}
 .ajuda-card .priv{margin-top:0}
 .ajuda-card .outro{box-shadow:none;padding:0;margin-top:14px}
+.passos-ajuda{margin:10px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:6px;color:var(--mut)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -492,27 +493,28 @@ h1{font-size:clamp(40px,6.4vw,76px)} h2{font-size:clamp(30px,4vw,48px)}
     <p class="priv">Sua fatura é lida aqui mesmo, no seu navegador, e não é enviada para nenhum servidor. Nem quem criou o Raio vê seus dados. A análise fica guardada só neste navegador, e você pode apagar tudo quando quiser.</p>
     <p class="note" id="modo" hidden>Se abrir em outro aparelho, envie as faturas de novo: a análise fica só neste navegador.</p>
     <details class="outro" open>
-      <summary>Como o Raio lê e o que fazer se não der certo</summary>
-      <p>O Raio lê a fatura de qualquer banco e qualquer bandeira (Visa, Mastercard, Elo, Amex, Hipercard…), procurando cada linha com data, descrição e valor. Fatura escaneada ou foto também funciona: ele lê a imagem aqui no seu navegador. Foto tremida ou cortada pode trazer erro, então confira os valores.</p>
-      <p>Se mesmo assim não der certo, baixe a fatura em <b>CSV</b> ou <b>OFX</b> no app do banco (às vezes aparece como "exportar" ou "Excel") e envie aqui.</p>
-      <p>Última opção: o Raio pode usar a <b>sua</b> chave da Anthropic (o Claude) para ler o PDF. Cada leitura é cobrada na sua conta Anthropic, e o texto da fatura vai direto do seu navegador para a Anthropic.</p>
-      <label class="k-lab" for="chave">Sua chave da Anthropic (opcional)</label>
-      <input id="chave" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-...">
-      <label class="k-chk"><input type="checkbox" id="chave-lembrar"> Lembrar neste navegador</label>
+      <summary>O que fazer se o Raio não ler a sua fatura</summary>
+      <p>O Raio lê a fatura de qualquer banco e bandeira (Visa, Mastercard, Elo, Amex, Hipercard…), em PDF, foto, CSV ou OFX. Se ele não conseguir ler a sua:</p>
+      <ol class="passos-ajuda">
+        <li><b>Confira o arquivo.</b> Tem que ser a fatura do cartão de crédito, não o extrato da conta corrente.</li>
+        <li><b>PDF com senha:</b> digite a senha quando o Raio pedir. Muitos bancos usam os primeiros números do CPF.</li>
+        <li><b>Foto:</b> fotografe a fatura inteira, reta e com boa luz. Foto tremida ou cortada pode trazer erro, então confira os valores.</li>
+        <li><b>Ainda não deu?</b> No app ou site do banco, baixe a fatura em <b>CSV</b> ou <b>OFX</b> (às vezes aparece como "exportar" ou "Excel") e envie aqui.</li>
+      </ol>
     </details>
   </div>
 </div></section>
 
 <footer class="band"><div class="wrap">
   <ul style="padding-left:18px;margin:0">
-    <li>O Raio lê a fatura no seu navegador: PDF, foto, CSV ou OFX de qualquer banco e bandeira, sem enviar o arquivo para lugar nenhum. Para ler foto ou PDF escaneado, ele baixa um leitor de imagens gratuito (Tesseract), que também roda no seu navegador. Só se você colocar a sua chave da Anthropic, o texto de um PDF que ele não conseguiu ler sozinho vai direto para a Anthropic.</li>
+    <li>O Raio lê a fatura no seu navegador: PDF, foto, CSV ou OFX de qualquer banco e bandeira, sem enviar o arquivo para lugar nenhum. Para ler foto ou PDF escaneado, ele baixa um leitor de imagens gratuito (Tesseract), que também roda no seu navegador.</li>
     <li>Fica salvo só o que aparece aqui (lançamentos, metas e revisões), e só neste navegador. Você pode apagar tudo a qualquer momento. O Raio nunca pede senha do banco nem número completo do cartão.</li>
     <li>Os números são um diagnóstico, não orientação financeira. Confira sempre com a fatura original.</li>
   </ul>
 </div></footer>
 
 <script src="pdf.min.js"></script>
-<script src="leitor.js?v=7"></script>
-<script src="app.js?v=7"></script>
+<script src="leitor.js?v=8"></script>
+<script src="app.js?v=8"></script>
 </body>
 </html>

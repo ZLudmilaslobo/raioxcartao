@@ -11,7 +11,7 @@ Página onde qualquer pessoa envia a fatura do próprio cartão de crédito e o 
    - **PDF:** acha cada linha com data, descrição e valor, inclusive em faturas de duas colunas e compras em moeda estrangeira. Também lê vencimento, total, mínimo e final do cartão. Bradesco e BTG Pactual têm leitura dedicada. Quando o banco imprime o total, o Raio confere a soma.
    - **PDF com senha:** o Raio pede a senha do arquivo na hora. Ela só abre o PDF e não fica guardada.
    - **CSV ou OFX:** funciona com qualquer banco.
-   - **Se a leitura falhar** (por exemplo, PDF escaneado, que é só imagem): a pessoa pode baixar CSV/OFX ou usar a **própria** chave da Anthropic, opcional.
+   - **Se a leitura falhar** (por exemplo, PDF escaneado, que é só imagem): a pessoa pode baixar CSV/OFX (no app do banco) e enviar aqui.
 3. A análise fica salva só naquele navegador. O botão **Apagar tudo** remove os dados.
 
 ## Privacidade
