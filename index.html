@@ -256,6 +256,8 @@ h1{font-size:clamp(40px,6.4vw,76px)} h2{font-size:clamp(30px,4vw,48px)}
 .donut-c{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;pointer-events:none}
 .donut-c .dv{font-family:'RX Display',sans-serif;font-size:26px;letter-spacing:.01em}
 .cat-lista{display:flex;flex-direction:column;gap:10px}
+.btn.cat-mais{align-self:center;background:#fff;color:var(--ink);border-color:var(--line);font-weight:700;box-shadow:0 6px 18px -12px rgba(16,38,92,.45)}
+#achado-sub{color:#1d2740}
 .cat{background:#fff;border-radius:18px;box-shadow:0 6px 18px -12px rgba(16,38,92,.35);overflow:hidden}
 .cat>summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:40px minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:12px 16px}
 .cat>summary::-webkit-details-marker{display:none}
@@ -313,8 +315,11 @@ h1{font-size:clamp(40px,6.4vw,76px)} h2{font-size:clamp(30px,4vw,48px)}
 .estr-q{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;font-weight:700}
 .estr-q .btn{min-height:34px;padding:4px 12px;font-size:13px}
 .estr-ajuda{background:#fff6e0;border-radius:12px;padding:10px 12px;font-size:13px}.estr-ajuda ol{margin:6px 0 0;padding-left:18px}
-#demo-aviso{position:sticky;top:64px;z-index:20}
-.demo-box{box-shadow:0 6px 18px -10px rgba(16,38,92,.45);background:#fff4c2;border:2px dashed #e0a800;border-radius:16px;padding:12px 16px;margin:12px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:15px}
+#demo-aviso{position:sticky;top:64px;z-index:20;pointer-events:none}
+.demo-box{pointer-events:auto;box-shadow:0 6px 18px -10px rgba(16,38,92,.45);background:#fff4c2;border:1px solid #e0b400;border-radius:99px;padding:5px 6px 5px 16px;margin:8px auto;width:max-content;max-width:100%;display:flex;gap:10px;align-items:center;font-size:14px;line-height:1.25}
+.demo-box .demo-x{white-space:nowrap}
+#btn-demo-sair{min-height:30px;padding:3px 12px;font-size:13px;white-space:nowrap;flex:none}
+@media (max-width:600px){.demo-box .demo-l{display:none}.demo-box{font-size:13px}}
 @media print{
   .no-print,.raio-big,.hero .lead,#hero-title,header.bar,.drop,#jobs,#erro,#como,#ajuda,footer,.btn,#confirma,#demo-aviso .btn,select,input{display:none!important}
   body{background:#fff!important}.hero{padding:0!important}#agora{font-size:14px;margin:0 0 6px}
@@ -397,7 +402,7 @@ h1{font-size:clamp(40px,6.4vw,76px)} h2{font-size:clamp(30px,4vw,48px)}
 </section>
 
 <div id="painel" hidden>
-<div class="wrap" id="demo-aviso" hidden><div class="demo-box"><b>Exemplo com dados inventados.</b> Nenhuma destas compras é real e nada fica salvo. <button class="btn" id="btn-demo-sair" type="button" style="min-height:36px;padding:4px 14px">Sair do exemplo</button></div></div>
+<div class="wrap" id="demo-aviso" hidden><div class="demo-box" role="status"><span><b class="demo-x">Exemplo com dados inventados</b><span class="demo-l"> · nada é real e nada fica salvo</span></span><button class="btn" id="btn-demo-sair" type="button">Sair do exemplo</button></div></div>
 <section class="band" id="onde"><div class="wrap">
   <div class="finding">
     <img class="m-mini" src="raio-mascote-p.webp" alt="">
@@ -546,7 +551,7 @@ h1{font-size:clamp(40px,6.4vw,76px)} h2{font-size:clamp(30px,4vw,48px)}
 </div></footer>
 
 <script src="pdf.min.js"></script>
-<script src="leitor.js?v=13"></script>
-<script src="app.js?v=13"></script>
+<script src="leitor.js?v=14"></script>
+<script src="app.js?v=14"></script>
 </body>
 </html>

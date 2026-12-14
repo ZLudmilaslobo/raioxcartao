@@ -427,7 +427,10 @@ function renderOnde() {
     svg.append(path); a0 += ang;
   }
   // lista
-  $('onde-lista').replaceChildren(...cats.map((c) => {
+  // mostra as 6 maiores (mais "Outros" e as que a pessoa abriu); o resto fica atrás de "Ver todas"
+  const VIS = 6, visivel = (c, i) => S.ondeTodas || i < VIS || c.cat === 'Outros' || ondeAberto.has(c.cat);
+  const escondidas = cats.filter((c, i) => !visivel(c, i));
+  $('onde-lista').replaceChildren(...cats.filter(visivel).map((c) => {
     // uma linha por loja (todas as formas de escrever o mesmo nome juntas) e um seletor só: escolheu, todas as compras dessa loja vão juntas
     const lojas = new Map();
     for (const t of c.itens) { const k = lojaKey(t.nome); const l = lojas.get(k) || {k, nome: t.nome, v: 0, n: 0, itens: [], nomes: new Set()}; l.v += t.valor; l.n++; l.itens.push(t); l.nomes.add(t.nome); lojas.set(k, l); }
@@ -456,6 +459,11 @@ function renderOnde() {
     det.addEventListener('toggle', () => { if (det.open) ondeAberto.add(c.cat); else ondeAberto.delete(c.cat); });
     return det;
   }));
+  if (escondidas.length || (S.ondeTodas && cats.length > VIS + 1)) {
+    const v = sum(escondidas, (c) => c.total);
+    $('onde-lista').append(h('button', {class: 'btn ghost cat-mais', type: 'button', onclick: () => { S.ondeTodas = !S.ondeTodas; renderOnde(); }},
+      S.ondeTodas ? 'Mostrar só as maiores' : `Ver mais ${escondidas.length} ${escondidas.length === 1 ? 'categoria' : 'categorias'} (${brl(v)}, ${Math.round(100 * v / tot) || '<1'}%)`));
+  }
 }
 
 // ---------- cobranças estranhas: pequenas, mas que valem a pergunta "você reconhece?" ----------
@@ -520,7 +528,7 @@ function renderCadaFatura() {
   const fs = [...S.faturas].sort((a, b) => (b.mes > a.mes) - (b.mes < a.mes));
   const ordemCat = new Map(); renderOnde.ultimaOrdem.forEach((c, i) => ordemCat.set(c, i));
   const cor = (c) => CORES[Math.min(ordemCat.has(c) ? ordemCat.get(c) : 9, CORES.length - 1)];
-  let totGeral = 0, gastoGeral = 0;
+  let totGeral = 0, gastoGeral = 0, compGeral = 0, credGeral = 0;
   $('fat-cards').replaceChildren(...fs.map((f) => {
     const ts = A.tx.filter((t) => t.fid === f.id), cs = ts.filter((t) => t.tipo === 'c');
     const comp = sum(cs, (t) => t.valor), cred = -sum(ts.filter((t) => t.tipo === 'e'), (t) => t.valor), pagos = sum(f.l.filter((x) => x[4] === 'p'), (x) => x[2]);
@@ -531,7 +539,8 @@ function renderCadaFatura() {
     const esperado = saldo != null ? saldo - pag + gasto : gasto;
     const fecha = imp != null && (Math.abs(imp - gasto) < 1 || Math.abs(imp - comp) < 1 || Math.abs(imp - esperado) < 1);
     const total = imp != null && (fecha || imp >= gasto * 0.5) ? imp : esperado;
-    totGeral += total; gastoGeral += gasto;
+    totGeral += total; gastoGeral += gasto; compGeral += comp; credGeral += cred;
+    const igual = Math.abs(total - gasto) < 0.01;
     const st = imp == null ? ['mut', 'o banco não mostrou o total; calculei pelos lançamentos']
       : fecha ? ['ok', '✓ confere com os lançamentos']
       : total === imp ? ['warn', `inclui ${brl(Math.abs(imp - gasto), 2)} de saldo anterior, pagamentos ou encargos; confira`]
@@ -543,14 +552,16 @@ function renderCadaFatura() {
       h('div', {class: 'fm'}, `Fatura de ${mlabel(f.mes)}`), h('div', {class: 'fb'}, `${f.banco}${f.bandeira ? ' · ' + f.bandeira : ''}${f.final ? ' · final ' + f.final : ''}${f.ocr ? ' · lida da imagem' : ''}`),
       h('div', {class: 'fduo'},
         h('div', null, h('div', {class: 'fl'}, 'Total da fatura'), h('div', {class: 'fv'}, brl(total, 2))),
-        h('div', null, h('div', {class: 'fl'}, 'Gasto nesta fatura'), h('div', {class: 'fv2'}, brl(gasto, 2)))),
+        igual ? null : h('div', null, h('div', {class: 'fl'}, 'Gasto nesta fatura'), h('div', {class: 'fv2'}, brl(gasto, 2)))),
       h('div', {class: 'fst ' + st[0]}, st[1]),
       h('div', {class: 'stk', title: 'Compras por categoria'}, ...cats.map(([c, v]) => h('i', {style: `width:${100 * v / (comp || 1)}%;background:${cor(c)}`, title: `${c}: ${brl(v)}`}))),
       h('div', {class: 'tc'}, ...cats.slice(0, 4).map(([c, v]) => h('div', null, h('span', null, `${CAT_IC[c] || '•'} ${c}`), h('span', null, brl(v))))),
       h('div', {class: 'dt'}, `${cs.length} compras · ${brl(comp, 2)}` + (cred > 0 ? ` · estornos e créditos ${brl(cred, 2)}` : '') + (venc ? ` · vence ${String(venc).split('-').reverse().join('/')}` : '')));
   }));
-  $('fat-tit').textContent = fs.length === 1 ? `Sua fatura de ${mlabel(fs[0].mes)}: ${brl(totGeral, 2)}` : `${fs.length} faturas: ${brl(totGeral, 2)} no total`;
-  $('mes-sub').textContent = `Gasto nas compras: ${brl(gastoGeral, 2)}. "Total da fatura" é o valor a pagar; "Gasto nesta fatura" são as compras do período menos estornos e créditos.`;
+  $('fat-tit').textContent = fs.length === 1 ? `Sua fatura de ${mlabel(fs[0].mes)}: ${brl(totGeral, 2)}` : `${fs.length} faturas: ${brl(totGeral, 2)} a pagar`;
+  // mesmos nomes do bloco de cima: "compras" é o bruto; estornos e créditos abatem; "gasto" é o líquido
+  const conta = credGeral > 0.004 ? `Compras ${brl(compGeral, 2)} − estornos e créditos ${brl(credGeral, 2)} = gasto de ${brl(gastoGeral, 2)}.` : `Compras: ${brl(compGeral, 2)}.`;
+  $('mes-sub').textContent = conta + (Math.abs(totGeral - gastoGeral) < 0.01 ? ' "Total da fatura" é o valor a pagar ao banco.' : ' "Total da fatura" é o valor a pagar ao banco e pode incluir saldo anterior, pagamentos e encargos.');
   $('fig-mes-card').hidden = A.meses.length < 2;
 }
 
