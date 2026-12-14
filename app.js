@@ -75,7 +75,7 @@ const store = {
   }
 };
 let cfgWrite = Promise.resolve();
-const saveCfg = () => { cfgWrite = cfgWrite.then(() => store.setCfg(S.cfg)).catch(() => erro('Não consegui salvar sua última alteração. Tente de novo.')); return cfgWrite; };
+const saveCfg = () => { if (S.demo) return Promise.resolve(); cfgWrite = cfgWrite.then(() => store.setCfg(S.cfg)).catch(() => erro('Não consegui salvar sua última alteração. Tente de novo.')); return cfgWrite; };
 
 async function load() {
   let db = null, user = null;
@@ -156,6 +156,7 @@ async function processFiles(files) {
   const pdfs = [...files].filter((f) => /pdf$|^image\//i.test(f.type) || /\.(pdf|csv|ofx|qfx|txt|jpe?g|png|webp)$/i.test(f.name));
   if (!pdfs.length) { erro('Escolha faturas em PDF, foto (JPG ou PNG), CSV ou OFX.'); return; }
   if (S.busy) return;
+  if (S.demo) sairDemo(false);
   S.busy = true; erro(''); $('btn-enviar').disabled = true;
   const jobs = $('jobs'); jobs.replaceChildren(); $('drop').classList.add('busy');
   const head = h('div', {class: 'jobs-h'}, h('div', {class: 'tx'}, h('span', null, ''), h('span', {class: 'mut'}, '')), h('div', {class: 'bar'}, h('i')));
@@ -323,8 +324,9 @@ function render() {
   const tem = S.faturas.length > 0;
   $('painel').hidden = !tem; $('como').hidden = tem;
   $('hero-title').textContent = tem ? 'Quer analisar outras faturas? Envie de novo.' : 'Mande suas faturas. O Raio mostra para onde vai o seu dinheiro.';
+  $('demo-aviso').hidden = !S.demo; $('btn-planilha').hidden = $('btn-pdf').hidden = $('btn-apagar').hidden = !!S.demo;
   const ag = $('agora');
-  if (ag) { ag.hidden = !tem; ag.textContent = tem ? `Este raio-x mostra só as faturas do seu último envio: ${[...S.faturas].sort((a, b) => (a.mes > b.mes) - (a.mes < b.mes)).map((f) => `${f.banco}${f.final ? ' ' + f.final : ''} (${mlabel(f.mes)})`).join(', ')}. Ao enviar novas faturas, estas são substituídas.` : ''; }
+  if (ag) { ag.hidden = !tem; ag.textContent = tem && S.demo ? 'Exemplo com dados inventados: envie suas faturas para ver o seu raio-x.' : tem ? `Este raio-x mostra só as faturas do seu último envio: ${[...S.faturas].sort((a, b) => (a.mes > b.mes) - (a.mes < b.mes)).map((f) => `${f.banco}${f.final ? ' ' + f.final : ''} (${mlabel(f.mes)})`).join(', ')}. Ao enviar novas faturas, estas são substituídas.` : ''; }
   if (!tem) return;
   A = analisar();
   const nF = S.faturas.length, nM = A.meses.length;
@@ -946,6 +948,69 @@ window.addEventListener('drop', (e) => {
 $('busca').addEventListener('input', (e) => { S.filtro.q = e.target.value.trim(); renderTx(); });
 $('f-cat').addEventListener('change', (e) => { S.filtro.cat = e.target.value; renderTx(); });
 $('f-mes').addEventListener('change', (e) => { S.filtro.mes = e.target.value; renderTx(); });
+// ---------- baixar o raio-x (as faturas somem no próximo envio) ----------
+function baixarPlanilha() {
+  if (!S.faturas.length) return;
+  const A2 = analisar(), fat = new Map(S.faturas.map((f) => [f.id, f]));
+  const q = (v) => { const t = String(v ?? ''); return /[";\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+  const n = (v) => (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');
+  const linhas = [['Fatura', 'Cartão', 'Data', 'Estabelecimento', 'Parcela', 'Tipo', 'Categoria', 'Valor (R$)']];
+  for (const t of [...A2.tx].sort((a, b) => (a.mes > b.mes) - (a.mes < b.mes))) {
+    const f = fat.get(t.fid);
+    linhas.push([mlabel(t.mes), `${f.banco}${f.final ? ' final ' + f.final : ''}`, t.dia, t.nome, t.parcela, t.tipo === 'e' ? 'Estorno/crédito' : 'Compra', t.cat, n(t.valor)]);
+  }
+  linhas.push([], ['Resumo por categoria', '', '', '', '', '', 'Categoria', 'Total (R$)']);
+  const m = new Map(); for (const t of A2.tx) m.set(t.cat, (m.get(t.cat) || 0) + t.valor);
+  for (const [c, v] of [...m.entries()].sort((a, b) => b[1] - a[1])) linhas.push(['', '', '', '', '', '', c, n(v)]);
+  linhas.push([], ['Faturas', 'Cartão', 'Vencimento', 'Total da fatura', 'Conferência']);
+  for (const f of S.faturas) { const c = conferencia(f); linhas.push([mlabel(f.mes), `${f.banco}${f.final ? ' final ' + f.final : ''}`, f.venc ? f.venc.split('-').reverse().join('/') : '', c.total == null ? '' : n(c.total), c.txt]); }
+  const blob = new Blob(['﻿' + linhas.map((l) => l.map(q).join(';')).join('\r\n')], {type: 'text/csv;charset=utf-8'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `raio-x-${new Date().toISOString().slice(0, 10)}.csv`; document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+$('btn-planilha').addEventListener('click', baixarPlanilha);
+
+// ---------- modo exemplo: 3 faturas inventadas, nada é salvo ----------
+function faturasExemplo() {
+  const C = (d, nome, v, cat, ass = '', par = '') => [d, nome, v, par, 'c', cat, ass];
+  const fixos = (m) => [C(`05/${m}`, 'NETFLIX.COM', 44.90, 'Assinaturas e serviços digitais', 'Netflix'), C(`07/${m}`, 'SPOTIFY', 21.90, 'Assinaturas e serviços digitais', 'Spotify'),
+    C(`10/${m}`, 'ACADEMIA CORPO LEVE', 119.90, 'Academia e esportes', 'Academia'), C(`12/${m}`, 'CLARO MOVEL', 69.99, 'Casa e utilidades', 'Claro'),
+    C(`15/${m}`, 'LOJA EXEMPLO ELETRO', 250.00, 'Tecnologia e eletrônicos', '', `${({'09': 1, '10': 2, '11': 3})[m]}/6`)];
+  const mes = {
+    '09': [C('02/09', 'SUPERMERCADO BOM PRECO', 612.40, 'Mercado'), C('09/09', 'PADARIA PAO QUENTE', 38.50, 'Doces, cafés e sorvetes'), C('11/09', 'IFOOD *PIZZA DA PRACA', 89.90, 'Delivery'),
+      C('14/09', 'POSTO ESTRELA', 230.00, 'Combustível e carro'), C('18/09', 'RESTAURANTE SABOR DA TERRA', 156.00, 'Restaurantes e bares'), C('21/09', 'FARMACIA SAUDE MAIS', 74.35, 'Saúde e farmácia'),
+      C('25/09', 'LOJA MODA VIVA', 189.90, 'Moda e acessórios'), C('27/09', 'MARKETPLACE ONLINE', 129.00, 'Compras online'), C('28/09', 'UBER *TRIP', 32.80, 'Transporte')],
+    '10': [C('01/10', 'SUPERMERCADO BOM PRECO', 588.10, 'Mercado'), C('04/10', 'IFOOD *SUSHI CENTRO', 132.00, 'Delivery'), C('06/10', 'IFOOD *HAMBURGUERIA', 64.50, 'Delivery'),
+      C('13/10', 'POSTO ESTRELA', 210.00, 'Combustível e carro'), C('16/10', 'CINEMA SHOPPING', 72.00, 'Lazer e eventos'), C('19/10', 'CLINICA SORRISO', 350.00, 'Médicos e exames'),
+      C('22/10', 'MARKETPLACE ONLINE', 249.90, 'Compras online'), C('24/10', 'CAFETERIA GRAO', 27.00, 'Doces, cafés e sorvetes'), ['26/10', 'MARKETPLACE ONLINE ESTORNO', 49.90, '', 'e', 'Compras online', '']],
+    '11': [C('03/11', 'SUPERMERCADO BOM PRECO', 640.75, 'Mercado'), C('05/11', 'IFOOD *PIZZA DA PRACA', 92.90, 'Delivery'), C('08/11', 'TESTE VERIFICACAO', 1.00, 'Outros'),
+      C('12/11', 'POSTO ESTRELA', 245.00, 'Combustível e carro'), C('15/11', 'BAR DO ENCONTRO', 118.00, 'Restaurantes e bares'), C('18/11', 'SALAO BELEZA PURA', 160.00, 'Beleza e bem-estar'),
+      C('20/11', 'COMPANHIA AEREA VOE', 980.00, 'Viagens'), C('23/11', 'FARMACIA SAUDE MAIS', 58.20, 'Saúde e farmácia'), C('29/11', 'UBER *TRIP', 41.60, 'Transporte')]
+  };
+  return Object.entries(mes).map(([m, l]) => {
+    const ls = fixos(m).concat(l).map((x) => [x[0], x[1], x[2], x[3], x[4], CATS.includes(x[5]) ? x[5] : 'Outros', x[6]]);
+    const c = ls.filter((x) => x[4] === 'c').reduce((a, x) => a + x[2], 0), e = ls.filter((x) => x[4] === 'e').reduce((a, x) => a + x[2], 0);
+    const tot = Math.round((c - e) * 100) / 100, venc = `2026-${m}-10`;
+    return {id: `exemplo-${m}`, banco: 'Banco Exemplo', bandeira: 'Visa', ocr: false, final: '0000', venc, mes: venc.slice(0, 7), total: Math.round(c * 100) / 100, arquivo: 'exemplo.pdf',
+      r: {total_fatura: tot, minimo: Math.round(tot * 15) / 100, pagamentos: tot, juros_rotativo_am: 12.9, juros_parcelamento_am: 6.5, parcelas_futuras: 750}, l: ls, em: '2026-12-14'};
+  });
+}
+function entrarDemo() {
+  if (S.busy) return;
+  S.demo = true; S.real = {faturas: S.faturas, cfg: S.cfg}; S.faturas = faturasExemplo();
+  S.cfg = {metas: {}, rev: {}, cat: {}, catLoja: {}, susp: {}, alertas: {}, oport: {}, perfil: {}}; S.filtro.mes = ''; S.ondeMes = '';
+  fala('Este é um exemplo com dados inventados. Role a página para ver como fica o raio-x.'); render();
+  $('painel').scrollIntoView({behavior: 'smooth'});
+}
+function sairDemo(rerender = true) {
+  if (!S.demo) return;
+  S.demo = false; S.faturas = S.real ? S.real.faturas : []; S.cfg = S.real ? S.real.cfg : S.cfg; S.real = null; S.filtro.mes = ''; S.ondeMes = '';
+  if (rerender) { render(); window.scrollTo({top: 0, behavior: 'smooth'}); }
+}
+$('btn-demo').addEventListener('click', entrarDemo);
+$('btn-demo-sair').addEventListener('click', () => sairDemo());
+$('btn-pdf').addEventListener('click', () => { document.querySelectorAll('details').forEach((d) => d.open = true); window.print(); });
 $('btn-apagar').addEventListener('click', () => { $('confirma').hidden = false; });
 $('btn-apagar-nao').addEventListener('click', () => { $('confirma').hidden = true; });
 $('btn-apagar-sim').addEventListener('click', async () => {

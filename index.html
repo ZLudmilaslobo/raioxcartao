@@ -313,6 +313,16 @@ h1{font-size:clamp(40px,6.4vw,76px)} h2{font-size:clamp(30px,4vw,48px)}
 .estr-q{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:6px;font-weight:700}
 .estr-q .btn{min-height:34px;padding:4px 12px;font-size:13px}
 .estr-ajuda{background:#fff6e0;border-radius:12px;padding:10px 12px;font-size:13px}.estr-ajuda ol{margin:6px 0 0;padding-left:18px}
+#demo-aviso{position:sticky;top:64px;z-index:20}
+.demo-box{box-shadow:0 6px 18px -10px rgba(16,38,92,.45);background:#fff4c2;border:2px dashed #e0a800;border-radius:16px;padding:12px 16px;margin:12px 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap;font-size:15px}
+@media print{
+  .no-print,.raio-big,.hero .lead,#hero-title,header.bar,.drop,#jobs,#erro,#como,#ajuda,footer,.btn,#confirma,#demo-aviso .btn,select,input{display:none!important}
+  body{background:#fff!important}.hero{padding:0!important}#agora{font-size:14px;margin:0 0 6px}
+  #agora::before{content:"Raio-X do Cartão · ";font-weight:800}.band{padding:8px 0!important}.kpi,.fat,.tc div{break-inside:avoid}
+  *{text-shadow:none!important}h1,h2,h3,h4,.h2,.big{color:#111!important}.band>.wrap>p,.band>.wrap>div>p{color:#444!important}
+  .card,.fat,.kpi{box-shadow:none!important;border:1px solid #dde3ee}
+  .scroll{overflow:visible!important;max-height:none!important}
+}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -362,6 +372,7 @@ h1{font-size:clamp(40px,6.4vw,76px)} h2{font-size:clamp(30px,4vw,48px)}
       <span class="btn pri" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>Escolher faturas</span>
       <span class="drop-chips"><span><b>Qualquer banco e bandeira</b> do Brasil</span><span><b>PDF</b>, <b>foto</b>, <b>CSV</b> ou <b>OFX</b></span><span>PDF com senha também</span><span>Até <b>12 meses</b> mostra as assinaturas anuais</span></span>
     </label>
+    <p class="sm no-print" style="margin-top:12px">Quer ver como fica antes? <button class="btn ghost" id="btn-demo" type="button" style="min-height:36px;padding:4px 14px">Ver um exemplo</button></p>
     <div class="err-box" id="erro" hidden></div>
     <div class="jobs" id="jobs"></div>
   </div>
@@ -386,6 +397,7 @@ h1{font-size:clamp(40px,6.4vw,76px)} h2{font-size:clamp(30px,4vw,48px)}
 </section>
 
 <div id="painel" hidden>
+<div class="wrap" id="demo-aviso" hidden><div class="demo-box"><b>Exemplo com dados inventados.</b> Nenhuma destas compras é real e nada fica salvo. <button class="btn" id="btn-demo-sair" type="button" style="min-height:36px;padding:4px 14px">Sair do exemplo</button></div></div>
 <section class="band" id="onde"><div class="wrap">
   <div class="finding">
     <img class="m-mini" src="raio-mascote-p.webp" alt="">
@@ -432,10 +444,12 @@ h1{font-size:clamp(40px,6.4vw,76px)} h2{font-size:clamp(30px,4vw,48px)}
 
 <section class="band" style="padding-top:0"><div class="wrap">
   <div class="card">
-    <div class="sec-h"><h3>Suas faturas</h3><p class="sm mut">Só as faturas do seu último envio. O Raio soma os lançamentos de cada fatura e compara com o total impresso pelo banco.</p></div>
+    <div class="sec-h"><h3>Suas faturas</h3><p class="sm mut">Só as faturas do seu último envio. Para guardar este resultado antes de enviar outras, use "Baixar planilha" (abre no Excel ou Google Planilhas) ou "Salvar em PDF". O Raio soma os lançamentos de cada fatura e compara com o total impresso pelo banco.</p></div>
     <div class="scroll"><table class="stack"><thead><tr><th>Fatura</th><th>Cartão</th><th class="r">Lançamentos</th><th class="r">Total do banco</th><th class="r">Soma do Raio</th><th>Conferência</th><th></th></tr></thead><tbody id="faturas"></tbody></table></div>
     <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">
       <button class="btn" id="btn-mais" type="button">Enviar outras faturas</button>
+      <button class="btn ghost" id="btn-planilha" type="button">Baixar planilha</button>
+      <button class="btn ghost" id="btn-pdf" type="button">Salvar em PDF</button>
       <button class="btn ghost" id="btn-apagar" type="button">Apagar todos os meus dados</button>
     </div>
     <div id="confirma" class="err-box" hidden>

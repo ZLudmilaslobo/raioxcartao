@@ -468,8 +468,19 @@
       minimo: pn([/(pagamento|valor) m[ií]nimo/i]), saldo_anterior: pn([/total da fatura anterior/i, /saldo anterior|fatura anterior/i]),
       pagamentos: pn(/pagamentos? (efetuados?|recebidos?|realizados?)|cr[eé]ditos\/pagamentos/i),
       juros_rotativo_am: pct(/rotativo/i), juros_parcelamento_am: pct(/parcelamento( de fatura)?/i), encargos_minimo: null,
-      limite_total: pn(/limite (total|de cr[eé]dito|do cart[aã]o)/i), limite_usado: pn(/limite (utilizado|usado)/i), parcelas_futuras: pn(/pr[oó]ximas faturas|parcelas futuras|compromet/i),
+      limite_total: pn(/limite (total|de cr[eé]dito|do cart[aã]o)/i), limite_usado: pn([/limite (utilizado|usado)/i, /^utilizado\b/i]), parcelas_futuras: pn([/total (de )?compras parceladas|parceladas a vencer/i, /pr[oó]ximas faturas|parcelas futuras|compromet/i]),
     };
+    // juros desta fatura escritos por extenso (ex.: Safra "Juros 10,90% a.m." no aviso do mínimo; "Juros do Parcelamento 5,95% a.m");
+    // o teto "Encargos máx. do próximo período" não é a taxa desta fatura
+    {
+      const rot = txt.match(/pagamento m[ií]nimo[^%]{0,500}?juros\s*(?:de\s*)?(\d{1,2},\d{1,2})\s?%\s*a\.?\s?m/i) || txt.match(/encargos \(?deste per[ií]odo\)?[\s\S]{0,200}?juros ao m[eê]s\s*(\d{1,2},\d{1,2})\s?%/i);
+      const par = txt.match(/juros do parcelamento\s*(\d{1,2},\d{1,2})\s?%/i);
+      const pf = txt.match(/total (?:de )?compras parceladas(?: a vencer)?[^\d\n]{0,20}(\d{1,3}(?:\.\d{3})*,\d{2})/i);
+      if (pf) resumo.parcelas_futuras = num(pf[1]);
+      if (rot) resumo.juros_rotativo_am = num(rot[1]);
+      if (par) resumo.juros_parcelamento_am = num(par[1]);
+      else if (rot && /pr[oó]ximo per[ií]odo/i.test(txt) && resumo.juros_parcelamento_am === resumo.juros_rotativo_am) resumo.juros_parcelamento_am = null;
+    }
     // vários números podem estar perto de "total": fica o que fecha com os lançamentos (e nunca menor que o mínimo)
     {
       const c = l.filter((x) => x[4] === 'c').reduce((a, x) => a + x[2], 0), e = l.filter((x) => x[4] === 'e').reduce((a, x) => a + x[2], 0);
@@ -481,7 +492,15 @@
       if (bom != null) resumo.total_fatura = bom;
       if (resumo.total_fatura != null && resumo.minimo != null && resumo.total_fatura < resumo.minimo) resumo.total_fatura = vals.find((v) => v >= resumo.minimo) ?? null;
     }
-    let tc = pn(/total (de |das )?(compras|despesas|lan[cç]amentos)|compras\/d[eé]bitos/i);
+    let tc = null;
+    {
+      // "Total Compras Parceladas" (a vencer), "fatura anterior" e "próximas faturas" não são o total desta fatura
+      const c = l.filter((x) => x[4] === 'c').reduce((a, x) => a + x[2], 0), e = l.filter((x) => x[4] === 'e').reduce((a, x) => a + x[2], 0);
+      const cand = []; perto(pages, [/lan[cç]amentos atuais/i, /total (de |das )?(compras|despesas|lan[cç]amentos)|compras\/d[eé]bitos/i], new RegExp(V), 30, cand);
+      const rotOk = (m) => !/parcelad|a vencer|futur|pr[oó]xim|anterior/i.test(m.input || '');
+      const vals = [...new Set(cand.filter(rotOk).map((m) => num(m[1])))];
+      tc = vals.find((v) => Math.abs(v - c) < 1 || Math.abs(v - (c - e)) < 1) ?? null;
+    }
     if (tc == null && resumo.total_fatura != null) {
       // sem "total de compras" impresso: usa o total da fatura só se a conta fechar com ele
       const c = l.filter((x) => x[4] === 'c').reduce((a, x) => a + x[2], 0), e = l.filter((x) => x[4] === 'e').reduce((a, x) => a + x[2], 0);
