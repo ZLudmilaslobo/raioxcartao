@@ -12,7 +12,7 @@ Página onde qualquer pessoa envia a fatura do próprio cartão de crédito e o 
    - **PDF com senha:** o Raio pede a senha do arquivo na hora. Ela só abre o PDF e não fica guardada.
    - **CSV ou OFX:** funciona com qualquer banco.
    - **Se a leitura falhar** (por exemplo, PDF escaneado, que é só imagem): a pessoa pode baixar CSV/OFX (no app do banco) e enviar aqui.
-3. A análise fica salva só naquele navegador. O botão **Apagar tudo** remove os dados.
+3. Cada envio substitui as faturas anteriores: a análise mostra só as faturas enviadas agora, sem histórico. Ela fica salva só naquele navegador. O botão **Apagar tudo** remove os dados.
 
 ## Privacidade
 

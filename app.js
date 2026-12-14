@@ -163,7 +163,7 @@ async function processFiles(files) {
   jobs.append(head); progresso(0, pdfs.length > 1 ? `Lendo ${pdfs.length} faturas` : 'Lendo a fatura');
   const rows = pdfs.map((f) => { const r = h('div', {class: 'job'}, h('span', {class: 'ic', 'aria-hidden': 'true'}, /\.(jpe?g|png|webp)$/i.test(f.name) || /^image\//.test(f.type) ? 'FOTO' : (f.name.split('.').pop() || 'PDF').toUpperCase().slice(0, 4)),
     h('div', {class: 'nm-w'}, h('span', {class: 'nm', title: f.name}, f.name), h('span', {class: 'est'}, 'esperando a vez')), h('span', {class: 'badge'})); jobs.append(r); return r; });
-  let ok = 0, parou = false;
+  let ok = 0, parou = false, limpou = false;
   for (let i = 0; i < pdfs.length && !parou; i++) {
     const row = rows[i], st = row.querySelector('.est'); row.className = 'job run';
     fala(`Lendo fatura ${i + 1} de ${pdfs.length}…`);
@@ -204,6 +204,12 @@ async function processFiles(files) {
         venc, mes: venc ? venc.slice(0, 7) : 'sem-data', total: res.total_compras != null && !isNaN(+res.total_compras) ? Math.round(+res.total_compras * 100) / 100 : null,
         arquivo: pdfs[i].name.slice(0, 80), r: res.r, l: res.l, em: new Date().toISOString().slice(0, 10)};
       const id = venc ? `${slug(fat.banco)}-${fat.final || 'x'}-${venc}` : `${slug(fat.banco)}-${slug(pdfs[i].name)}`;
+      // Só as faturas de agora: na primeira fatura lida deste envio, as faturas de envios anteriores são apagadas (sem histórico).
+      if (!limpou) {
+        limpou = true;
+        const velhas = S.faturas; S.faturas = []; S.filtro.mes = ''; S.ondeMes = '';
+        for (const f of velhas) { try { await store.del(f.id); } catch (e) { /* segue: a lista na tela já mostra só as novas */ } }
+      }
       await store.put(id, fat);
       S.faturas = S.faturas.filter((f) => f.id !== id).concat([{id, ...fat}]);
       const c = conferencia(fat);
@@ -311,7 +317,9 @@ let A = null;
 function render() {
   const tem = S.faturas.length > 0;
   $('painel').hidden = !tem; $('como').hidden = tem;
-  $('hero-title').textContent = tem ? 'Mande mais faturas quando quiser.' : 'Mande suas faturas. O Raio mostra para onde vai o seu dinheiro.';
+  $('hero-title').textContent = tem ? 'Quer analisar outras faturas? Envie de novo.' : 'Mande suas faturas. O Raio mostra para onde vai o seu dinheiro.';
+  const ag = $('agora');
+  if (ag) { ag.hidden = !tem; ag.textContent = tem ? `Este raio-x mostra só as faturas do seu último envio: ${[...S.faturas].sort((a, b) => (a.mes > b.mes) - (a.mes < b.mes)).map((f) => `${f.banco}${f.final ? ' ' + f.final : ''} (${mlabel(f.mes)})`).join(', ')}. Ao enviar novas faturas, estas são substituídas.` : ''; }
   if (!tem) return;
   A = analisar();
   const nF = S.faturas.length, nM = A.meses.length;
@@ -371,7 +379,7 @@ function lojaRegra(r) {
 }
 function renderOnde() {
   const sel = $('onde-per'), ops = ['', ...[...A.meses].reverse()];
-  if (sel.options.length !== ops.length) sel.replaceChildren(...ops.map((m) => new Option(m ? `Fatura de ${mlabel(m)}` : (A.meses.length > 1 ? `Todas as faturas (${A.meses.length} meses)` : 'Toda a fatura'), m)));
+  if ([...sel.options].map((x) => x.value).join() !== ops.join()) sel.replaceChildren(...ops.map((m) => new Option(m ? `Fatura de ${mlabel(m)}` : (A.meses.length > 1 ? `Todas as faturas (${A.meses.length} meses)` : 'Toda a fatura'), m)));
   if (!ops.includes(S.ondeMes || '')) S.ondeMes = '';
   sel.value = S.ondeMes || '';
   sel.onchange = () => { S.ondeMes = sel.value; renderOnde(); };

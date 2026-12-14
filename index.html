@@ -350,12 +350,13 @@ h1{font-size:clamp(40px,6.4vw,76px)} h2{font-size:clamp(30px,4vw,48px)}
 <section class="band hero"><div class="wrap hero-g">
   <div>
     <h1 id="hero-title">Mande suas faturas. O Raio mostra para onde vai o seu dinheiro.</h1>
+    <p class="sm" id="agora" hidden style="font-weight:600"></p>
     <p class="lead mut">Envie as faturas do cartão de crédito. Em poucos minutos você vê para onde vai o seu dinheiro, categoria por categoria: restaurantes, mercado, compras online, saúde, academia, beleza e muito mais.</p>
     <label class="drop" id="drop">
       <input type="file" id="arquivos" accept="application/pdf,.pdf,.csv,.ofx,.qfx,text/csv,image/*,.jpg,.jpeg,.png,.webp" multiple>
       <span class="drop-ic" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M12 18v-6"/><path d="m9 15 3-3 3 3"/></svg></span>
       <span class="drop-t"><span class="t-idle">Arraste suas faturas para cá</span><span class="t-touch">Envie suas faturas</span><span class="t-over">Solte para o Raio ler</span></span>
-      <span class="drop-s">Pode mandar várias de uma vez, de bancos diferentes.</span>
+      <span class="drop-s">Pode mandar várias de uma vez, de bancos diferentes. Cada envio substitui as faturas anteriores.</span>
       <span class="btn pri" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5"/><path d="m5 12 7-7 7 7"/></svg>Escolher faturas</span>
       <span class="drop-chips"><span><b>Qualquer banco e bandeira</b> do Brasil</span><span><b>PDF</b>, <b>foto</b>, <b>CSV</b> ou <b>OFX</b></span><span>PDF com senha também</span><span>Até <b>12 meses</b> mostra as assinaturas anuais</span></span>
     </label>
@@ -429,10 +430,10 @@ h1{font-size:clamp(40px,6.4vw,76px)} h2{font-size:clamp(30px,4vw,48px)}
 
 <section class="band" style="padding-top:0"><div class="wrap">
   <div class="card">
-    <div class="sec-h"><h3>Suas faturas</h3><p class="sm mut">O Raio soma os lançamentos de cada fatura e compara com o total impresso pelo banco.</p></div>
+    <div class="sec-h"><h3>Suas faturas</h3><p class="sm mut">Só as faturas do seu último envio. O Raio soma os lançamentos de cada fatura e compara com o total impresso pelo banco.</p></div>
     <div class="scroll"><table class="stack"><thead><tr><th>Fatura</th><th>Cartão</th><th class="r">Lançamentos</th><th class="r">Total do banco</th><th class="r">Soma do Raio</th><th>Conferência</th><th></th></tr></thead><tbody id="faturas"></tbody></table></div>
     <div style="margin-top:16px;display:flex;gap:10px;flex-wrap:wrap">
-      <button class="btn" id="btn-mais" type="button">Enviar mais faturas</button>
+      <button class="btn" id="btn-mais" type="button">Enviar outras faturas</button>
       <button class="btn ghost" id="btn-apagar" type="button">Apagar todos os meus dados</button>
     </div>
     <div id="confirma" class="err-box" hidden>
