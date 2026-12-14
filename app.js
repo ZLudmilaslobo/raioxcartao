@@ -238,10 +238,15 @@ async function processFiles(files) {
 }
 
 const conferencia = (f) => {
-  const c = sum(f.l.filter((x) => x[4] === 'c'), (x) => x[2]), e = sum(f.l.filter((x) => x[4] === 'e'), (x) => x[2]);
-  if (f.total == null) return {ok: false, soma: c - e, txt: 'banco não informa o total'};
-  const ok = Math.abs(c - f.total) < 1 || Math.abs(c - e - f.total) < 1;
-  return {ok, soma: Math.abs(c - f.total) < 1 ? c : c - e, txt: ok ? 'confere' : `diferença de ${brl(Math.abs(c - e - f.total), 2)}`};
+  // mesma regra dos cartões "Quanto saiu em cada fatura": vale o total impresso que fecha com os lançamentos
+  const val = (t) => f.l.filter((x) => x[4] === t).reduce((a, x) => a + x[2], 0);
+  const c = val('c'), e = val('e'), p = val('p'), gasto = c - e, r = f.r || {};
+  const saldo = r.saldo_anterior != null ? +r.saldo_anterior : null, pag = r.pagamentos != null ? +r.pagamentos : p;
+  const esperado = saldo != null ? saldo - pag + gasto : gasto;
+  const cands = [r.total_fatura, f.total].filter((v) => v != null && !isNaN(+v)).map(Number);
+  if (!cands.length) return {ok: false, soma: gasto, total: null, txt: 'banco não informa o total'};
+  for (const t of cands) for (const sm of [gasto, c, esperado]) if (Math.abs(t - sm) < 1) return {ok: true, soma: sm, total: t, txt: 'confere'};
+  return {ok: false, soma: gasto, total: cands[0], txt: `diferença de ${brl(Math.abs(cands[0] - gasto), 2)}`};
 };
 
 // ---------- analysis ----------
@@ -630,7 +635,7 @@ function renderFaturas() {
     const del = h('button', {class: 'btn ghost', type: 'button', style: 'min-height:36px;padding:4px 10px', onclick: async () => {
       try { await store.del(f.id); S.faturas = S.faturas.filter((x) => x.id !== f.id); render(); } catch (e) { erro('Não consegui apagar essa fatura agora.'); } }}, 'Apagar');
     return h('tr', null, h('td', null, mlabel(f.mes)), h('td', null, `${f.banco}${f.bandeira ? ' ' + f.bandeira : ''}${f.final ? ' · final ' + f.final : ''}`), h('td', {class: 'r'}, f.l.length),
-      h('td', {class: 'r'}, f.total == null ? '—' : brl(f.total, 2)), h('td', {class: 'r'}, brl(c.soma, 2)),
+      h('td', {class: 'r'}, c.total == null ? '—' : brl(c.total, 2)), h('td', {class: 'r'}, brl(c.soma, 2)),
       h('td', null, h('span', {class: 'st ' + (c.ok ? 'ok' : 'warn')}, c.ok ? 'confere' : c.txt)), h('td', null, del));
   }));
 }
@@ -704,7 +709,7 @@ function analisarF1() {
   const alertas = [], checks = [];
   const add = (chk, a) => alertas.push({id: `${chk}-${slug(a.titulo)}`.slice(0, 80), verificacao: chk, ...a});
   const naoConf = S.faturas.filter((f) => !conferencia(f).ok);
-  naoConf.forEach((f) => add('Total da fatura', {tipo: 'Alerta', titulo: `${cartaoDe(f)}, fatura ${mlabel(f.mes)}: soma diferente do total`, porque: `A soma dos lançamentos tem ${conferencia(f).txt}.`, evid: [`total impresso: ${brl(f.total, 2)}`, `soma do Raio: ${brl(conferencia(f).soma, 2)}`], valor: 0, conf: 'Média', acao: 'Envie a fatura de novo ou confira no PDF.'}));
+  naoConf.forEach((f) => add('Total da fatura', {tipo: 'Alerta', titulo: `${cartaoDe(f)}, fatura ${mlabel(f.mes)}: soma diferente do total`, porque: `A soma dos lançamentos tem ${conferencia(f).txt}.`, evid: [`total impresso: ${brl(conferencia(f).total, 2)}`, `soma do Raio: ${brl(conferencia(f).soma, 2)}`], valor: 0, conf: 'Média', acao: 'Envie a fatura de novo ou confira no PDF.'}));
   const dup = new Map();
   A.compras.filter((t) => !t.parcela).forEach((t) => { const k = `${t.cartao}|${t.nome}|${t.valor}|${t.mes}`; if (!dup.has(k)) dup.set(k, []); dup.get(k).push(t); });
   for (const v of dup.values()) {
