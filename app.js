@@ -42,8 +42,10 @@ const erro = (t) => { const e = $('erro'); e.hidden = !t; e.textContent = t || '
 // it falls back to this browser only.
 const LKEY = 'raio-x:v1';
 const local = {
-  read() { try { return JSON.parse(localStorage.getItem(LKEY)) || {faturas: {}, cfg: null}; } catch (e) { return {faturas: {}, cfg: null}; } },
-  write(d) { try { localStorage.setItem(LKEY, JSON.stringify(d)); return true; } catch (e) { return false; } }
+  // Sem histórico: faturas nunca ficam guardadas no navegador; só os ajustes (categorias, metas, renda).
+  read() { try { const d = JSON.parse(localStorage.getItem(LKEY)) || {}; return {faturas: {}, cfg: d.cfg || null}; } catch (e) { return {faturas: {}, cfg: null}; } },
+  write(d) { try { localStorage.setItem(LKEY, JSON.stringify({faturas: {}, cfg: d.cfg || null})); return true; } catch (e) { return false; } },
+  zerarFaturas() { try { const d = JSON.parse(localStorage.getItem(LKEY)); if (d && d.faturas && Object.keys(d.faturas).length) local.write(d); } catch (e) { try { localStorage.removeItem(LKEY); } catch (e2) { /* nada */ } } }
 };
 const store = {
   mode: 'db',
@@ -59,9 +61,9 @@ const store = {
       try { await this.col().doc(id).set(f); return; }
       catch (e) { if (!e || e.code !== 'invalid_argument') throw e; this.toLocal(); }
     }
-    const d = local.read(); d.faturas[id] = f; if (!local.write(d)) throw {code: 'quota_exceeded'};
+    /* modo navegador: a fatura fica só na memória desta página (sem histórico) */
   },
-  async del(id) { if (this.mode === 'db') await this.col().doc(id).delete(); else { const d = local.read(); delete d.faturas[id]; local.write(d); } },
+  async del(id) { if (this.mode === 'db') await this.col().doc(id).delete(); },
   async setCfg(c) {
     if (this.mode === 'db') { try { await this.cfgRef().set(c); return; } catch (e) { if (!e || e.code !== 'invalid_argument') throw e; this.toLocal(); } }
     const d = local.read(); d.cfg = c; local.write(d);
@@ -70,7 +72,7 @@ const store = {
   toLocal() {
     if (this.mode === 'local') return;
     this.mode = 'local';
-    const d = local.read(); for (const f of S.faturas) { const {id, ...rest} = f; d.faturas[id] = rest; } d.cfg = S.cfg; local.write(d);
+    const d = local.read(); d.cfg = S.cfg; local.write(d);
     $('modo').hidden = false;
   }
 };
@@ -88,8 +90,11 @@ async function load() {
   if (!podeSalvar) { store.mode = 'local'; $('modo').hidden = false; }
   const timer = setTimeout(() => fala('Estou demorando para achar seus dados salvos… se nada aparecer, recarregue a página.'), 10000);
   try {
+    // Sem histórico: ao abrir a página, apaga as faturas de visitas anteriores e começa do zero.
+    local.zerarFaturas();
     const r = await store.list();
-    S.faturas = r.faturas; if (r.cfg) S.cfg = {metas: {}, rev: {}, cat: {}, catLoja: {}, susp: {}, alertas: {}, oport: {}, perfil: {}, ...r.cfg};
+    for (const f of r.faturas) { try { await store.del(f.id); } catch (e) { /* segue */ } }
+    S.faturas = []; if (r.cfg) S.cfg = {metas: {}, rev: {}, cat: {}, catLoja: {}, susp: {}, alertas: {}, oport: {}, perfil: {}, ...r.cfg};
   } catch (e) {
     erro('Não consegui abrir seus dados salvos agora. Tente recarregar a página em instantes.');
   } finally { clearTimeout(timer); }

@@ -522,8 +522,8 @@ h1{font-size:clamp(40px,6.4vw,76px)} h2{font-size:clamp(30px,4vw,48px)}
 <section class="band" id="ajuda"><div class="wrap">
   <div class="sec-h"><span class="eyebrow">Ajuda</span><h2>Não conseguiu ler sua fatura?</h2></div>
   <div class="card ajuda-card">
-    <p class="priv">Sua fatura é lida aqui mesmo, no seu navegador, e não é enviada para nenhum servidor. Nem quem criou o Raio vê seus dados. A análise fica guardada só neste navegador, e você pode apagar tudo quando quiser.</p>
-    <p class="note" id="modo" hidden>Se abrir em outro aparelho, envie as faturas de novo: a análise fica só neste navegador.</p>
+    <p class="priv">Sua fatura é lida aqui mesmo, no seu navegador, e não é enviada para nenhum servidor. Nem quem criou o Raio vê seus dados. Nada fica guardado: ao fechar ou recarregar a página, as faturas somem e o Raio começa do zero.</p>
+    <p class="note" id="modo" hidden>As faturas não ficam salvas: a cada visita, envie as faturas que quer analisar.</p>
     <details class="outro" open>
       <summary>O que fazer se o Raio não ler a sua fatura</summary>
       <p>O Raio lê a fatura de qualquer banco e bandeira (Visa, Mastercard, Elo, Amex, Hipercard…), em PDF, foto, CSV ou OFX. Se ele não conseguir ler a sua:</p>
@@ -540,13 +540,13 @@ h1{font-size:clamp(40px,6.4vw,76px)} h2{font-size:clamp(30px,4vw,48px)}
 <footer class="band"><div class="wrap">
   <ul style="padding-left:18px;margin:0">
     <li>O Raio lê a fatura no seu navegador: PDF, foto, CSV ou OFX de qualquer banco e bandeira, sem enviar o arquivo para lugar nenhum. Para ler foto ou PDF escaneado, ele baixa um leitor de imagens gratuito (Tesseract), que também roda no seu navegador.</li>
-    <li>Fica salvo só o que aparece aqui (lançamentos, metas e revisões), e só neste navegador. Você pode apagar tudo a qualquer momento. O Raio nunca pede senha do banco nem número completo do cartão.</li>
+    <li>As faturas e os lançamentos não ficam salvos: valem só enquanto a página está aberta. Ficam neste navegador só seus ajustes (categorias e metas), que você pode apagar a qualquer momento. O Raio nunca pede senha do banco nem número completo do cartão.</li>
     <li>Os números são um diagnóstico, não orientação financeira. Confira sempre com a fatura original.</li>
   </ul>
 </div></footer>
 
 <script src="pdf.min.js"></script>
-<script src="leitor.js?v=12"></script>
-<script src="app.js?v=12"></script>
+<script src="leitor.js?v=13"></script>
+<script src="app.js?v=13"></script>
 </body>
 </html>
