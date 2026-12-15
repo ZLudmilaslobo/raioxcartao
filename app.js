@@ -548,14 +548,15 @@ function renderCadaFatura() {
     const m = new Map(); for (const t of cs) m.set(t.cat, (m.get(t.cat) || 0) + t.valor);
     const cats = [...m.entries()].sort((a, b) => b[1] - a[1]);
     const venc = f.venc;
+    const pc = (x) => (x < 1 ? x.toLocaleString('pt-BR', {maximumFractionDigits: 1}) : Math.round(x)) + '%';
     return h('div', {class: 'fat'},
       h('div', {class: 'fm'}, `Fatura de ${mlabel(f.mes)}`), h('div', {class: 'fb'}, `${f.banco}${f.bandeira ? ' · ' + f.bandeira : ''}${f.final ? ' · final ' + f.final : ''}${f.ocr ? ' · lida da imagem' : ''}`),
       h('div', {class: 'fduo'},
         h('div', null, h('div', {class: 'fl'}, 'Total da fatura'), h('div', {class: 'fv'}, brl(total, 2))),
         igual ? null : h('div', null, h('div', {class: 'fl'}, 'Gasto nesta fatura'), h('div', {class: 'fv2'}, brl(gasto, 2)))),
       h('div', {class: 'fst ' + st[0]}, st[1]),
-      h('div', {class: 'stk', title: 'Compras por categoria'}, ...cats.map(([c, v]) => h('i', {style: `width:${100 * v / (comp || 1)}%;background:${cor(c)}`, title: `${c}: ${brl(v)}`}))),
-      h('div', {class: 'tc'}, ...cats.slice(0, 4).map(([c, v]) => h('div', null, h('span', null, `${CAT_IC[c] || '•'} ${c}`), h('span', null, brl(v))))),
+      h('div', {class: 'stk', title: 'Compras por categoria'}, ...cats.map(([c, v]) => h('i', {style: `width:${100 * v / (comp || 1)}%;background:${cor(c)}`, title: `${c}: ${brl(v)} (${Math.round(100 * v / (comp || 1))}%)`}))),
+      h('div', {class: 'tc'}, ...cats.slice(0, 4).map(([c, v]) => h('div', null, h('span', null, `${CAT_IC[c] || '•'} ${c}`), h('span', {class: 'tv'}, brl(v), h('b', {class: 'tp'}, pc(100 * v / (comp || 1))))))),
       h('div', {class: 'dt'}, `${cs.length} compras · ${brl(comp, 2)}` + (cred > 0 ? ` · estornos e créditos ${brl(cred, 2)}` : '') + (venc ? ` · vence ${String(venc).split('-').reverse().join('/')}` : '')));
   }));
   $('fat-tit').textContent = fs.length === 1 ? `Sua fatura de ${mlabel(fs[0].mes)}: ${brl(totGeral, 2)}` : `${fs.length} faturas: ${brl(totGeral, 2)} a pagar`;
